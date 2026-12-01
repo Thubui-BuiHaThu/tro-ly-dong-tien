@@ -51,3 +51,7 @@ yarn-error.*
 # team planning documents, kept local only
 plan.pdf
 plan-moi.pdf
+
+# any env file, except the committed template
+.env*
+!.env.example
