@@ -39,3 +39,15 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# secrets: never commit (.env.example is the template that is committed)
+.env
+.env.local
+.env*.local
+
+# Vercel
+.vercel
+
+# team planning documents, kept local only
+plan.pdf
+plan-moi.pdf
