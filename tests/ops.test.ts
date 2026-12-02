@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop } from '../src/ops';
+import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop, dung_ma_admin, giay_cho_ban_tin } from '../src/ops';
 
 const TIN =
   'Chúc mừng! Hồ sơ vay 20tr của bạn đã duyệt. Chuyển trước phí bảo hiểm 1.500.000đ vào STK 0123456789 - NGUYEN VAN AN để giải ngân. ' +
@@ -108,5 +108,23 @@ describe('Dữ liệu minh họa và tổng hợp', () => {
     assert.equal(thieu_dau('Tong so bao cao trong 7 ngay qua la 25.'), true);
     assert.equal(thieu_dau('Tổng số báo cáo 7 ngày qua là 25.'), false);
     assert.equal(thieu_dau('Chặn vaynhanh-24h.xyz'), false);
+  });
+});
+
+describe('Quyền admin và giới hạn bản tin', () => {
+  it('Chỉ đúng mã mới là admin; thiếu hoặc mã ngắn trong biến môi trường thì không ai là admin', () => {
+    assert.equal(dung_ma_admin('ma-bi-mat-123', 'ma-bi-mat-123'), true);
+    assert.equal(dung_ma_admin('ma-bi-mat-12', 'ma-bi-mat-123'), false);
+    assert.equal(dung_ma_admin('ma-bi-mat-1234', 'ma-bi-mat-123'), false);
+    assert.equal(dung_ma_admin('', undefined), false);
+    assert.equal(dung_ma_admin('abc', 'abc'), false);
+    assert.equal(dung_ma_admin(undefined, 'ma-bi-mat-123'), false);
+  });
+
+  it('Bản tin tạo cách đây 3 phút: chờ thêm 7 phút; sau 10 phút được tạo mới', () => {
+    const now = new Date('2026-12-02T10:00:00Z');
+    assert.equal(giay_cho_ban_tin('2026-12-02T09:57:00Z', now), 420);
+    assert.equal(giay_cho_ban_tin('2026-12-02T09:50:00Z', now), 0);
+    assert.equal(giay_cho_ban_tin(null, now), 0);
   });
 });

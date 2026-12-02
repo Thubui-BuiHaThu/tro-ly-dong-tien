@@ -51,3 +51,17 @@ export async function them_bao_cao(rows: Omit<DongBaoCao, 'created_at' | 'is_dem
 export async function xoa_minh_hoa(): Promise<void> {
   await rest('scam_reports?is_demo=eq.true', { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
 }
+
+export async function ban_tin_gan_nhat(): Promise<{ lines: string[]; created_at: string } | null> {
+  const rows = (await rest('ops_bulletins?select=lines,created_at&order=created_at.desc&limit=1')) as { lines: string[]; created_at: string }[];
+  return rows[0] ?? null;
+}
+
+export async function luu_ban_tin(lines: string[], facts: unknown): Promise<string> {
+  const rows = (await rest('ops_bulletins', {
+    method: 'POST',
+    body: JSON.stringify({ lines, facts }),
+    headers: { Prefer: 'return=representation' },
+  })) as { created_at: string }[];
+  return rows[0].created_at;
+}

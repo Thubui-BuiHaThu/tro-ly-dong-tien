@@ -2,7 +2,7 @@
 import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai';
 import type { HoSo } from './tinh_toan';
 import type { KhoanCho } from './tro_ly';
-import type { BaoCaoMoi, TongHop } from './ops';
+import type { BanTin, BaoCaoMoi, TongHop } from './ops';
 import { lay_token } from './supabase';
 
 const API = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -76,17 +76,20 @@ export function chia_se_bao_cao(bc: { text: string; signals: string[]; est_yearl
   return lay_token().then((token) => post<{ ok: true; report: BaoCaoMoi }>('/api/scam-report', bc, { Authorization: `Bearer ${token}` }));
 }
 
-export async function ops_tong_hop(): Promise<TongHop> {
+export type DuLieuOps = TongHop & { laAdmin: boolean; banTin: BanTin | null };
+
+/** admin: mã trong ?admin= của URL (server kiểm tra, sai thì laAdmin = false). */
+export async function ops_tong_hop(admin?: string): Promise<DuLieuOps> {
   let res: Response;
   try {
-    res = await fetch(`${API}/api/ops`, { cache: 'no-store' });
+    res = await fetch(`${API}/api/ops${admin ? `?admin=${encodeURIComponent(admin)}` : ''}`, { cache: 'no-store' });
   } catch {
     throw new Error('Không kết nối được server. Bạn kiểm tra mạng rồi thử lại nhé.');
   }
-  const data = (await res.json().catch(() => null)) as (TongHop & { error?: string }) | null;
+  const data = (await res.json().catch(() => null)) as (DuLieuOps & { error?: string }) | null;
   if (!res.ok || !data) throw new Error(data?.error ?? `Server lỗi (${res.status}).`);
   return data;
 }
 
-export const ops_reset = () => post<TongHop>('/api/ops', { action: 'reset_demo' });
-export const ops_ban_tin = () => post<{ lines: string[] }>('/api/ops', { action: 'summary' });
+export const ops_reset = (admin: string) => post<TongHop>('/api/ops', { action: 'reset_demo', admin });
+export const ops_ban_tin = () => post<BanTin>('/api/ops', { action: 'summary' });

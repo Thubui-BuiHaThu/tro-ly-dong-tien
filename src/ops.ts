@@ -340,3 +340,24 @@ export function du_lieu_minh_hoa(now: Date, seed = 2026): DongBaoCao[] {
   }
   return ra.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
+
+// ---------- Quyền admin và giới hạn bản tin ----------
+
+/** So mã admin không dừng sớm ở ký tự sai đầu tiên. Thiếu mã trong biến môi trường thì không ai là admin. */
+export function dung_ma_admin(nhap: unknown, ma: string | undefined): boolean {
+  if (!ma || ma.length < 8 || typeof nhap !== 'string') return false;
+  let khac = nhap.length ^ ma.length;
+  for (let i = 0; i < ma.length; i++) khac |= (nhap.charCodeAt(i) || 0) ^ ma.charCodeAt(i);
+  return khac === 0;
+}
+
+export const PHUT_GIUA_BAN_TIN = 10;
+
+/** Còn bao nhiêu giây nữa mới được tạo bản tin mới (0 = được tạo ngay). */
+export function giay_cho_ban_tin(taoLuc: string | null, now: Date, phut = PHUT_GIUA_BAN_TIN): number {
+  if (!taoLuc) return 0;
+  const con = new Date(taoLuc).getTime() + phut * 60_000 - now.getTime();
+  return con > 0 ? Math.ceil(con / 1000) : 0;
+}
+
+export type BanTin = { lines: string[]; taoLuc: string; moi: boolean; taoMoiSauGiay: number };

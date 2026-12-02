@@ -1,10 +1,22 @@
-// GET  /api/ops                          → số tổng hợp 14 ngày và mẫu đã ẩn thông tin (tự nạp dữ liệu minh họa nếu chưa có)
-// POST /api/ops { action: "reset_demo" } → xóa và nạp lại ~40 báo cáo minh họa (không đụng báo cáo thật)
-// POST /api/ops { action: "summary" }    → Gemini viết bản tin 5 dòng, chỉ dùng số do code tổng hợp
+// GET  /api/ops[?admin=<mã>]                       → số tổng hợp 14 ngày, mẫu đã ẩn thông tin, bản tin đã lưu gần nhất;
+//                                                    laAdmin = true khi mã khớp OPS_ADMIN_CODE (để hiện nút Reset)
+// POST /api/ops { action: "reset_demo", admin }    → chỉ admin: xóa và nạp lại ~40 báo cáo minh họa (không đụng báo cáo thật)
+// POST /api/ops { action: "summary" }              → bản tin 5 dòng; tạo mới bằng Gemini tối đa mỗi 10 phút,
+//                                                    trong 10 phút đó trả bản đã lưu kèm giờ tạo
 // Không trả user id, ảnh hay nội dung chưa ẩn; app không đọc thẳng bảng scam_reports.
-import { dem_minh_hoa, doc_bao_cao, them_bao_cao, xoa_minh_hoa } from '../src/kho_ops';
+import { ban_tin_gan_nhat, dem_minh_hoa, doc_bao_cao, luu_ban_tin, them_bao_cao, xoa_minh_hoa } from '../src/kho_ops';
 import { LoiAI, goi_gemini, phan_hoi_loi } from '../src/loi_gemini';
-import { type TongHop, du_lieu_minh_hoa, so_la, so_lieu_ban_tin, thieu_dau, tong_hop } from '../src/ops';
+import {
+  type BanTin,
+  type TongHop,
+  du_lieu_minh_hoa,
+  dung_ma_admin,
+  giay_cho_ban_tin,
+  so_la,
+  so_lieu_ban_tin,
+  thieu_dau,
+  tong_hop,
+} from '../src/ops';
 
 const NGAY = 86_400_000;
 const KHONG_CACHE = { 'Cache-Control': 'no-store' };
@@ -55,9 +67,28 @@ async function ban_tin(th: TongHop) {
   throw new LoiAI('AI chưa viết được bản tin đúng số liệu. Bạn bấm thử lại nhé.', 502);
 }
 
-export async function GET(): Promise<Response> {
+/** Bản tin đã lưu gần nhất, kèm số giây còn phải chờ để tạo bản mới. */
+async function ban_tin_da_luu(now: Date): Promise<BanTin | null> {
+  const bt = await ban_tin_gan_nhat();
+  return bt ? { lines: bt.lines, taoLuc: bt.created_at, moi: false, taoMoiSauGiay: giay_cho_ban_tin(bt.created_at, now) } : null;
+}
+
+/** Trong 10 phút sau bản gần nhất thì trả bản đã lưu; quá 10 phút mới gọi Gemini và lưu bản mới. */
+async function ban_tin_gioi_han(): Promise<BanTin> {
+  const now = new Date();
+  const daLuu = await ban_tin_da_luu(now);
+  if (daLuu && daLuu.taoMoiSauGiay > 0) return daLuu;
+  const { lines, facts } = await ban_tin(await tong_hop_moi());
+  const taoLuc = await luu_ban_tin(lines, facts);
+  return { lines, taoLuc, moi: true, taoMoiSauGiay: giay_cho_ban_tin(taoLuc, new Date()) };
+}
+
+export async function GET(request: Request): Promise<Response> {
   try {
-    return Response.json(await tong_hop_moi(), { headers: KHONG_CACHE });
+    const now = new Date();
+    const laAdmin = dung_ma_admin(new URL(request.url).searchParams.get('admin'), process.env.OPS_ADMIN_CODE);
+    const [th, banTin] = await Promise.all([tong_hop_moi(), ban_tin_da_luu(now).catch(() => null)]);
+    return Response.json({ ...th, laAdmin, banTin }, { headers: KHONG_CACHE });
   } catch (e) {
     console.error(e);
     return Response.json({ error: (e as Error).message || 'Không tải được bảng cảnh báo.' }, { status: 502, headers: KHONG_CACHE });
@@ -65,15 +96,19 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const body = (await request.json().catch(() => ({}))) as { action?: string };
+  const body = (await request.json().catch(() => ({}))) as { action?: string; admin?: unknown };
   try {
     if (body.action === 'reset_demo') {
+      // Chặn ở server: giao diện có ẩn nút cũng không đủ.
+      if (!dung_ma_admin(body.admin, process.env.OPS_ADMIN_CODE)) {
+        return Response.json({ error: 'Chỉ quản trị viên mới được reset dữ liệu minh họa.' }, { status: 403 });
+      }
       await xoa_minh_hoa();
       await them_bao_cao(du_lieu_minh_hoa(new Date()));
-      return Response.json(await tong_hop_moi(), { headers: KHONG_CACHE });
+      return Response.json({ ...(await tong_hop_moi()), laAdmin: true }, { headers: KHONG_CACHE });
     }
     if (body.action === 'summary') {
-      return Response.json(await ban_tin(await tong_hop_moi()), { headers: KHONG_CACHE });
+      return Response.json(await ban_tin_gioi_han(), { headers: KHONG_CACHE });
     }
     return Response.json({ error: 'Không rõ thao tác.' }, { status: 400 });
   } catch (e) {

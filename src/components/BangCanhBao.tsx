@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ops_ban_tin, ops_reset, ops_tong_hop } from '../api';
-import type { TongHop } from '../ops';
+import type { BanTin, TongHop } from '../ops';
 
 const RED = '#c0392b';
 const MAU_RUI_RO: Record<string, string> = { Cao: RED, 'Trung bình': '#b7791f', Thấp: '#1a7f4b' };
@@ -12,6 +12,10 @@ const ngay = (iso: string) => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 const chenh = (n: number) => (n > 0 ? `+${n}` : String(n));
+const gio = (iso: string) => new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+
+/** Mã admin trong URL (?admin=...). Chỉ server biết mã đúng; ở đây chỉ đọc ra để gửi lên kiểm tra. */
+const maAdmin = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('admin') ?? '') : '');
 
 /** Trang /ops: bảng cảnh báo cho đội chống gian lận. Chỉ dùng số tổng hợp và mẫu đã ẩn thông tin từ api/ops. */
 export function BangCanhBao({ onVe }: { onVe: () => void }) {
@@ -19,32 +23,41 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
   const [loi, setLoi] = useState<string | null>(null);
   const [dang, setDang] = useState<'tai' | 'reset' | null>('tai');
   const [hoiReset, setHoiReset] = useState(false);
-  const [banTin, setBanTin] = useState<string[] | null>(null);
+  const [admin] = useState(maAdmin);
+  const [laAdmin, setLaAdmin] = useState(false);
+  const [banTin, setBanTin] = useState<BanTin | null>(null);
   const [dangAI, setDangAI] = useState(false);
   const [loiAI, setLoiAI] = useState<string | null>(null);
 
   const tai = useCallback(async () => {
     try {
-      const kq = await ops_tong_hop();
+      const kq = await ops_tong_hop(admin);
       setTh(kq);
+      setLaAdmin(kq.laAdmin);
+      if (kq.banTin) setBanTin(kq.banTin);
       setLoi(null);
     } catch (e) {
       setLoi((e as Error).message);
     } finally {
       setDang(null);
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
     let conDung = true;
-    ops_tong_hop()
-      .then((kq) => conDung && setTh(kq))
+    ops_tong_hop(admin)
+      .then((kq) => {
+        if (!conDung) return;
+        setTh(kq);
+        setLaAdmin(kq.laAdmin);
+        setBanTin(kq.banTin);
+      })
       .catch((e: Error) => conDung && setLoi(e.message))
       .finally(() => conDung && setDang(null));
     return () => {
       conDung = false;
     };
-  }, []);
+  }, [admin]);
 
   const lamMoi = () => {
     setDang('tai');
@@ -58,9 +71,8 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
     }
     setHoiReset(false);
     setDang('reset');
-    setBanTin(null);
     try {
-      setTh(await ops_reset());
+      setTh(await ops_reset(admin));
       setLoi(null);
     } catch (e) {
       setLoi((e as Error).message);
@@ -73,7 +85,7 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
     setDangAI(true);
     setLoiAI(null);
     try {
-      setBanTin((await ops_ban_tin()).lines);
+      setBanTin(await ops_ban_tin());
     } catch (e) {
       setLoiAI((e as Error).message);
     } finally {
@@ -101,15 +113,20 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
           <Pressable style={[styles.btn, styles.btnPhu, dang !== null && styles.tat]} onPress={lamMoi} disabled={dang !== null}>
             {dang === 'tai' ? <ActivityIndicator /> : <Text style={styles.btnPhuText}>Làm mới</Text>}
           </Pressable>
-          <Pressable style={[styles.btn, styles.btnPhu, dang !== null && styles.tat]} onPress={reset} disabled={dang !== null}>
-            {dang === 'reset' ? (
-              <ActivityIndicator />
-            ) : (
-              <Text style={styles.btnPhuText}>{hoiReset ? 'Bấm lần nữa để reset' : 'Reset dữ liệu minh họa'}</Text>
-            )}
-          </Pressable>
+          {/* Chỉ hiện khi server xác nhận mã ?admin= đúng; server cũng tự chặn reset nếu mã sai. */}
+          {laAdmin && (
+            <Pressable style={[styles.btn, styles.btnPhu, dang !== null && styles.tat]} onPress={reset} disabled={dang !== null}>
+              {dang === 'reset' ? (
+                <ActivityIndicator />
+              ) : (
+                <Text style={styles.btnPhuText}>{hoiReset ? 'Bấm lần nữa để reset' : 'Reset dữ liệu minh họa'}</Text>
+              )}
+            </Pressable>
+          )}
         </View>
-        {hoiReset && <Text style={styles.muted}>Xóa và nạp lại 40 báo cáo minh họa trong 14 ngày gần nhất. Báo cáo thật giữ nguyên.</Text>}
+        {laAdmin && hoiReset && (
+          <Text style={styles.muted}>Xóa và nạp lại 40 báo cáo minh họa trong 14 ngày gần nhất. Báo cáo thật giữ nguyên.</Text>
+        )}
       </View>
 
       {loi && <Text style={styles.loi}>{loi}</Text>}
@@ -175,14 +192,26 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
 
           <View style={styles.card}>
             <Text style={styles.h2}>Bản tin cho đội vận hành</Text>
-            <Text style={styles.muted}>AI viết 5 dòng: xu hướng chính và việc nên làm. AI chỉ được dùng số trong các bảng trên; code kiểm tra và loại bản tin có số lạ.</Text>
+            <Text style={styles.muted}>
+              AI viết 5 dòng: xu hướng chính và việc nên làm. AI chỉ được dùng số trong các bảng trên; code kiểm tra và loại bản tin có số lạ.
+              Bản tin được lưu lại; mỗi 10 phút mới tạo bản mới, bấm trong lúc đó sẽ xem bản đã lưu.
+            </Text>
             <Pressable style={[styles.btn, styles.btnChinh, styles.mt8, dangAI && styles.tat]} onPress={tomTat} disabled={dangAI}>
               {dangAI ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnChinhText}>🤖 AI tóm tắt xu hướng</Text>}
             </Pressable>
             {loiAI && <Text style={styles.loi}>{loiAI}</Text>}
             {banTin && (
               <View style={styles.banTin}>
-                {banTin.map((l, i) => (
+                <Text style={styles.nho}>
+                  {banTin.moi ? 'Bản tin vừa tạo' : 'Bản tin đã lưu'} lúc {gio(banTin.taoLuc)}
+                  {!banTin.moi && banTin.taoMoiSauGiay > 0
+                    ? ` · có thể tạo bản mới sau khoảng ${Math.ceil(banTin.taoMoiSauGiay / 60)} phút`
+                    : !banTin.moi
+                      ? ' · bấm nút để tạo bản mới'
+                      : ''}
+                  . Số liệu bản tin lấy tại thời điểm tạo.
+                </Text>
+                {banTin.lines.map((l, i) => (
                   <Text key={i} style={styles.dongTin}>
                     {i + 1}. {l}
                   </Text>
