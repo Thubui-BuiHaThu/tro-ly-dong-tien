@@ -145,7 +145,9 @@ export type PhuongAnMua =
   /** Lãi trên dư nợ giảm dần, trả đều: mỗi kỳ = giá × r ÷ (1 − (1 + r)^−n). */
   | { cach: 'tra_gop_du_no'; soKy: number; laiThang: number; thangBatDau?: number }
   /** Để dành rồi trả bằng tiền mặt cuối tháng thangMua. */
-  | { cach: 'cho_mua'; thangMua: number };
+  | { cach: 'cho_mua'; thangMua: number }
+  /** Trả góp theo đúng các kỳ đã biết (vd. đọc từ quảng cáo, đã gồm phí), có thể kèm khoản trả trước. */
+  | { cach: 'tra_gop_theo_ky'; cacKy: number[]; traTruoc?: number; thangBatDau?: number };
 
 export type KetLuan = 'buy' | 'consider' | 'not_yet';
 
@@ -197,7 +199,7 @@ export function mo_phong_mua(
   phuongAn: PhuongAnMua,
   soThang = SO_THANG_DU_BAO,
 ): KetQuaMua {
-  let them: { khoan?: Khoan; no?: No };
+  let them: { khoan?: Khoan; no?: No[] };
   let thangMua: number;
   let moiKy: number;
   let soKy = 1;
@@ -222,7 +224,29 @@ export function mo_phong_mua(
           ? tien_moi_ky_goc(gia, soKy, phuongAn.laiThang)
           : tien_moi_ky_du_no(gia, soKy, phuongAn.laiThang);
       tongLai = moiKy * soKy - gia;
-      them = { no: { name: 'Trả góp', monthlyPayment: moiKy, monthsLeft: soKy, startMonth: thangMua } };
+      them = { no: [{ name: 'Trả góp', monthlyPayment: moiKy, monthsLeft: soKy, startMonth: thangMua }] };
+      break;
+    }
+    case 'tra_gop_theo_ky': {
+      thangMua = phuongAn.thangBatDau ?? 1;
+      const batDau = thangMua;
+      const traTruoc = phuongAn.traTruoc ?? 0;
+      soKy = phuongAn.cacKy.length;
+      moiKy = soKy > 0 ? phuongAn.cacKy[0] : 0;
+      tongLai = phuongAn.cacKy.reduce((s, p) => s + p, 0) + traTruoc - gia;
+      them = {
+        // Mỗi kỳ là một khoản nợ 1 tháng, nên các kỳ không cần bằng nhau.
+        no: phuongAn.cacKy.map((p, i) => ({
+          name: `Trả góp kỳ ${i + 1}`,
+          monthlyPayment: p,
+          monthsLeft: 1,
+          startMonth: batDau + i,
+        })),
+        khoan:
+          traTruoc > 0
+            ? { type: 'one_off', name: 'Trả trước', amount: -traTruoc, startMonth: batDau, endMonth: batDau }
+            : undefined,
+      };
       break;
     }
   }
@@ -230,7 +254,7 @@ export function mo_phong_mua(
   const hoSoMoi: HoSo = {
     soDuDau: hoSo.soDuDau,
     khoan: them.khoan ? [...hoSo.khoan, them.khoan] : hoSo.khoan,
-    no: them.no ? [...hoSo.no, them.no] : hoSo.no,
+    no: them.no ? [...hoSo.no, ...them.no] : hoSo.no,
   };
   const balances = du_bao(hoSoMoi, soThang).map((t) => t.balance);
   const moods = tam_trang(hoSoMoi, soThang).map((t) => t.muc);

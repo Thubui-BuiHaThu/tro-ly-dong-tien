@@ -1,0 +1,266 @@
+// Soi ưu đãi: phần code thuần sau khi AI đã đọc quảng cáo và người dùng đã xác nhận số.
+// AI chỉ đọc; mọi con số (kỳ trả, lãi thật, số dư, kết luận) đều tính ở đây.
+import {
+  type HoSo,
+  type KetQuaMua,
+  type ThangTamTrang,
+  du_bao,
+  lai_that,
+  mo_phong_mua,
+  tam_trang,
+  tien_moi_ky_du_no,
+  tien_moi_ky_goc,
+} from './tinh_toan.ts';
+
+export type CachTinhLai = 'none' | 'flat' | 'reducing';
+
+/** Các số đọc được từ quảng cáo, người dùng sửa được trên thẻ xác nhận. */
+export type UuDai = {
+  product: string;
+  price: number;
+  months: number;
+  /** Lãi theo tháng, dạng phân số (3% → 0.03). */
+  interestRate: number;
+  interestBasis: CachTinhLai;
+  monthlyFee: number;
+  /** Phí phải đóng trước (phí hồ sơ, phí giải ngân…), trừ vào số tiền thực nhận. */
+  upfrontFee: number;
+  /** Lời hứa trong quảng cáo, ví dụ "lãi 0%", "duyệt 5 phút". */
+  promises: string[];
+};
+
+export type LoaiDauHieu = 'upfront_fee' | 'asks_password_otp' | 'strange_link' | 'other';
+
+export type DauHieu = { kind: LoaiDauHieu; detail: string };
+
+export const NHAN_DAU_HIEU: Record<LoaiDauHieu, string> = {
+  upfront_fee: 'Đòi đóng phí trước khi giải ngân',
+  asks_password_otp: 'Hỏi mật khẩu hoặc mã OTP',
+  strange_link: 'Có đường link lạ',
+  other: 'Dấu hiệu khác',
+};
+
+/** Các kỳ trả mỗi tháng, đã gồm phí hằng tháng. */
+export function cac_ky_tra(u: UuDai): number[] {
+  const goc =
+    u.interestBasis === 'flat'
+      ? tien_moi_ky_goc(u.price, u.months, u.interestRate)
+      : u.interestBasis === 'reducing'
+        ? tien_moi_ky_du_no(u.price, u.months, u.interestRate)
+        : u.price / u.months;
+  return Array.from({ length: u.months }, () => goc + u.monthlyFee);
+}
+
+export function kiem_tra_uu_dai(u: UuDai): string | null {
+  if (!(u.price > 0)) return 'Giá mua phải lớn hơn 0.';
+  if (!Number.isInteger(u.months) || u.months < 1 || u.months > 60) return 'Số kỳ phải từ 1 đến 60 tháng.';
+  if (!(u.interestRate >= 0 && u.interestRate < 1)) return 'Lãi tháng phải từ 0% đến dưới 100%.';
+  if (!(u.monthlyFee >= 0) || !(u.upfrontFee >= 0)) return 'Phí không được âm.';
+  if (u.upfrontFee >= u.price) return 'Phí trả trước không thể lớn hơn giá.';
+  return null;
+}
+
+// ---------- Dấu hiệu rủi ro do code tìm trong chữ ----------
+
+const bo_dau = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+
+/**
+ * Tìm 3 dấu hiệu trong plan: đòi phí trước khi giải ngân, hỏi mật khẩu hoặc OTP, link lạ.
+ * Chỉ là gợi ý; AI cũng trả dấu hiệu riêng và hai nguồn được gộp lại.
+ */
+export function soi_dau_hieu(chu: string): DauHieu[] {
+  const s = bo_dau(chu);
+  const ra: DauHieu[] = [];
+
+  if (/\b(otp|mat khau|password|ma pin|ma xac (nhan|thuc))\b/.test(s)) {
+    ra.push({ kind: 'asks_password_otp', detail: 'Tin nhắn nhắc tới mật khẩu, OTP hoặc mã xác nhận.' });
+  }
+
+  const link = chu.match(/\b(?:https?:\/\/|www\.)\S+|\b[\w-]+\.(?:xyz|top|club|online|site|icu|vip|info|link|click)\b\S*|\b(?:bit\.ly|tinyurl\.com|t\.ly|shorturl\.at)\/\S+/i);
+  if (link) ra.push({ kind: 'strange_link', detail: `Có đường link: ${link[0]}` });
+
+  const coVay = /giai ngan|khoan vay|vay\b|vay tien/.test(s);
+  const phiTruoc =
+    /(phi|dong|nop|chuyen khoan|chuyen)[^.!?\n]{0,60}(truoc|de giai ngan|moi giai ngan|kich hoat)/.test(s) ||
+    /(truoc khi|de) giai ngan[^.!?\n]{0,40}(phi|dong|nop|chuyen)/.test(s);
+  if (coVay && phiTruoc) {
+    ra.push({ kind: 'upfront_fee', detail: 'Yêu cầu đóng tiền trước rồi mới giải ngân.' });
+  }
+  return ra;
+}
+
+export function gop_dau_hieu(...nguon: DauHieu[][]): DauHieu[] {
+  const daCo = new Set<LoaiDauHieu>();
+  const ra: DauHieu[] = [];
+  for (const d of nguon.flat()) {
+    if (d.kind !== 'other' && daCo.has(d.kind)) continue;
+    daCo.add(d.kind);
+    ra.push(d);
+  }
+  return ra;
+}
+
+// ---------- Phân tích trên dòng tiền của người dùng ----------
+
+export type PhanTich = {
+  cacKy: number[];
+  moiThang: number;
+  tongTra: number;
+  /** Tổng số tiền phải trả thêm so với giá (lãi + phí). */
+  tonThem: number;
+  laiThang: number;
+  laiNam: number;
+  ketQua: KetQuaMua;
+  tamTrang: ThangTamTrang[];
+  /** Cách khác do code tìm: tháng sớm nhất mua bằng tiền mặt mà không bị âm. */
+  choMua: KetQuaMua | null;
+};
+
+export function phan_tich(hoSo: HoSo, u: UuDai): PhanTich {
+  const cacKy = cac_ky_tra(u);
+  const tongTra = cacKy.reduce((s, p) => s + p, 0) + u.upfrontFee;
+  const { laiThang, laiNam } = lai_that(u.price - u.upfrontFee, cacKy);
+  const ketQua = mo_phong_mua(hoSo, u.price, { cach: 'tra_gop_theo_ky', cacKy, traTruoc: u.upfrontFee });
+
+  // Tâm trạng tính trên hồ sơ đã có khoản trả góp.
+  const coTraGop: HoSo = {
+    ...hoSo,
+    no: [
+      ...hoSo.no,
+      ...cacKy.map((p, i) => ({ name: `Trả góp kỳ ${i + 1}`, monthlyPayment: p, monthsLeft: 1, startMonth: i + 1 })),
+    ],
+  };
+
+  return {
+    cacKy,
+    moiThang: cacKy[0],
+    tongTra,
+    tonThem: tongTra - u.price,
+    laiThang,
+    laiNam,
+    ketQua,
+    tamTrang: tam_trang(coTraGop),
+    choMua: thang_cho_mua(hoSo, u.price),
+  };
+}
+
+/** Tháng sớm nhất (T1–T6) mua tiền mặt được "Nên"; nếu không có thì tháng sớm nhất "Cân nhắc". */
+export function thang_cho_mua(hoSo: HoSo, gia: number): KetQuaMua | null {
+  const cacThang = [1, 2, 3, 4, 5, 6].map((m) => mo_phong_mua(hoSo, gia, { cach: 'cho_mua', thangMua: m }));
+  return cacThang.find((k) => k.verdict === 'buy') ?? cacThang.find((k) => k.verdict === 'consider') ?? null;
+}
+
+// ---------- Hành động đề xuất (người dùng bấm Đồng ý mới lưu) ----------
+
+export type KeHoach = {
+  goal: string;
+  target_amount: number;
+  monthly_saving: number[];
+  buy_month: number;
+  start_date: string;
+};
+
+export type Nhac = { title: string; due_date: string };
+
+export type HanhDong = {
+  type: 'saving_plan' | 'installment';
+  plan: KeHoach | null;
+  reminders: Nhac[];
+};
+
+const iso = (y: number, m0: number, d: number) => {
+  const thang = new Date(Date.UTC(y, m0, 1));
+  const cuoi = new Date(Date.UTC(thang.getUTCFullYear(), thang.getUTCMonth() + 1, 0)).getUTCDate();
+  const ngay = new Date(Date.UTC(thang.getUTCFullYear(), thang.getUTCMonth(), Math.min(d, cuoi)));
+  return ngay.toISOString().slice(0, 10);
+};
+
+/** Ngày trong tháng thứ `thang` (T1 = tháng của homNay). ngay = 31 nghĩa là cuối tháng. */
+export function ngay_cua_thang(homNay: Date, thang: number, ngay: number): string {
+  return iso(homNay.getFullYear(), homNay.getMonth() + thang - 1, ngay);
+}
+
+const vnd = (n: number) => Math.round(n).toLocaleString('vi-VN') + ' ₫';
+
+/**
+ * Để dành theo phần dư mỗi tháng (thu − chi − trả nợ), dồn đến khi đủ giá vào tháng mua.
+ * Số dư đầu kỳ được tính vào tháng 1.
+ */
+export function lich_de_danh(hoSo: HoSo, gia: number, thangMua: number): number[] {
+  const bang = du_bao(hoSo);
+  let conThieu = gia;
+  const ra: number[] = [];
+  for (let i = 0; i < thangMua; i++) {
+    const du = bang[i].income - bang[i].outflow + (i === 0 ? hoSo.soDuDau : 0);
+    const deDanh = Math.max(0, Math.min(du, conThieu));
+    ra.push(deDanh);
+    conThieu -= deDanh;
+  }
+  return ra;
+}
+
+/**
+ * Đề xuất: nếu trả góp "Chưa nên" và có tháng mua tiền mặt ổn hơn thì lập kế hoạch để dành;
+ * ngược lại tạo lịch nhắc các kỳ trả góp. Nhắc hạn nợ hiện có chỉ tạo khi biết ngày trả.
+ */
+export function de_xuat_hanh_dong(
+  hoSo: HoSo,
+  u: UuDai,
+  pt: PhanTich,
+  homNay: Date,
+  ngayTraNo: number | null,
+): HanhDong {
+  const ten = u.product || 'món đồ';
+  const nhacNo: Nhac[] = [];
+  if (ngayTraNo) {
+    for (const n of hoSo.no) {
+      const tu = n.startMonth ?? 1;
+      for (let k = 0; k < n.monthsLeft; k++) {
+        nhacNo.push({ title: `Trả ${n.name}: ${vnd(n.monthlyPayment)}`, due_date: ngay_cua_thang(homNay, tu + k, ngayTraNo) });
+      }
+    }
+  }
+
+  const dungChoMua = pt.ketQua.verdict === 'not_yet' && pt.choMua !== null;
+  if (dungChoMua && pt.choMua) {
+    const thangMua = pt.choMua.thangMua;
+    const deDanh = lich_de_danh(hoSo, u.price, thangMua);
+    const nhacDeDanh = deDanh
+      .map((so, i) => ({ so, thang: i + 1 }))
+      .filter((x) => x.so > 0)
+      .map((x) => ({ title: `Để dành ${vnd(x.so)} cho ${ten}`, due_date: ngay_cua_thang(homNay, x.thang, 31) }));
+    return {
+      type: 'saving_plan',
+      plan: {
+        goal: `Mua ${ten} bằng tiền mặt`,
+        target_amount: Math.round(u.price),
+        monthly_saving: deDanh.map(Math.round),
+        buy_month: thangMua,
+        start_date: ngay_cua_thang(homNay, 1, 1),
+      },
+      reminders: [
+        ...nhacDeDanh,
+        { title: `Mua ${ten} bằng tiền mặt: ${vnd(u.price)}`, due_date: ngay_cua_thang(homNay, thangMua, 31) },
+        ...nhacNo,
+      ].sort((a, b) => a.due_date.localeCompare(b.due_date)),
+    };
+  }
+
+  const nhacTraGop = ngayTraNo
+    ? pt.cacKy.map((p, i) => ({
+        title: `Trả góp ${ten} kỳ ${i + 1}/${pt.cacKy.length}: ${vnd(p)}`,
+        due_date: ngay_cua_thang(homNay, i + 1, ngayTraNo),
+      }))
+    : [];
+  return {
+    type: 'installment',
+    plan: null,
+    reminders: [...nhacTraGop, ...nhacNo].sort((a, b) => a.due_date.localeCompare(b.due_date)),
+  };
+}
