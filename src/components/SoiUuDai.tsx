@@ -10,6 +10,7 @@ import {
   NHAN_DAU_HIEU,
   type PhanTich,
   type UuDai,
+  co_trong_chu,
   de_xuat_hanh_dong,
   gop_dau_hieu,
   kiem_tra_uu_dai,
@@ -142,7 +143,7 @@ export function SoiUuDai({ hoSo }: { hoSo: HoSo }) {
         <TheXacNhan
           uuDai={uuDai}
           setUuDai={setUuDai}
-          monthlyStated={doc.monthlyPaymentStated}
+          monthlyStated={co_trong_chu(doc.sourceText, doc.monthlyPaymentStated) ? doc.monthlyPaymentStated : 0}
           onXacNhan={() => setDaXacNhan(uuDai)}
         />
       )}

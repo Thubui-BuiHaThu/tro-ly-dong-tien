@@ -60,6 +60,44 @@ export function kiem_tra_uu_dai(u: UuDai): string | null {
   return null;
 }
 
+// ---------- Số tiền có trong chữ gốc ----------
+
+const DON_VI: Record<string, number> = {
+  tr: 1_000_000, trieu: 1_000_000, cu: 1_000_000,
+  k: 1_000, nghin: 1_000, ngan: 1_000,
+};
+
+/**
+ * Mọi số tiền viết trong chữ: "6tr", "1tr5", "1,5 triệu", "80k", "2 củ", "1.080.000đ".
+ * Dùng để kiểm tra một con số AI trả về có thật trong quảng cáo hay không.
+ */
+export function cac_so_tien(chu: string): number[] {
+  const s = bo_dau(chu);
+  const ra: number[] = [];
+  const re = /(\d+(?:[.,]\d+)*)\s*(trieu|tr|cu|nghin|ngan|k)?(\d{1,3})?(?![\d])/g;
+  for (const m of s.matchAll(re)) {
+    const [, so, donVi, duoi] = m;
+    let gia: number;
+    if (donVi) {
+      const thap = Number(so.replace(',', '.'));
+      // "1tr5" = 1,5 triệu; "1tr08" = 1,08 triệu
+      const le = duoi ? Number(`0.${duoi}`) : 0;
+      gia = Math.round((thap + le) * DON_VI[donVi]);
+    } else if (/^\d{1,3}([.,]\d{3})+$/.test(so)) {
+      gia = Number(so.replace(/[.,]/g, ''));
+    } else {
+      gia = Number(so.replace(',', '.'));
+    }
+    if (Number.isFinite(gia)) ra.push(gia);
+  }
+  return ra;
+}
+
+/** Số AI nói là "quảng cáo ghi" chỉ được tin khi nó có trong chữ gốc. */
+export function co_trong_chu(chu: string, so: number): boolean {
+  return so > 0 && cac_so_tien(chu).some((x) => Math.abs(x - so) < 1);
+}
+
 // ---------- Dấu hiệu rủi ro do code tìm trong chữ ----------
 
 const bo_dau = (s: string) =>

@@ -7,6 +7,8 @@ import { HO_SO_LINH } from '../src/linh.ts';
 import {
   type UuDai,
   cac_ky_tra,
+  cac_so_tien,
+  co_trong_chu,
   de_xuat_hanh_dong,
   gop_dau_hieu,
   kiem_tra_uu_dai,
@@ -151,5 +153,21 @@ describe('Đề xuất hành động', () => {
     assert.equal(hd.type, 'installment');
     assert.equal(hd.plan, null);
     assert.equal(hd.reminders.filter((r) => r.title.startsWith('Trả góp Laptop')).length, 6);
+  });
+});
+
+describe('Số tiền có trong chữ gốc', () => {
+  it('Hiểu "tr", "k", "củ", "1tr5", dấu chấm hàng nghìn', () => {
+    assert.deepEqual(cac_so_tien('Laptop 6tr, phí 80k/tháng'), [6_000_000, 80_000]);
+    assert.deepEqual(cac_so_tien('trả 1tr5 mỗi tháng, vay 2 củ'), [1_500_000, 2_000_000]);
+    assert.deepEqual(cac_so_tien('chỉ 1.080.000đ/tháng, giá 1,5 triệu'), [1_080_000, 1_500_000]);
+  });
+
+  it('Số AI tự suy ra (1.000.000) không có trong quảng cáo thì không hiện là "quảng cáo ghi"', () => {
+    const chu = 'Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng';
+    assert.equal(co_trong_chu(chu, 1_000_000), false);
+    assert.equal(co_trong_chu(chu, 6_000_000), true);
+    assert.equal(co_trong_chu('Góp chỉ 1.080.000đ/tháng', 1_080_000), true);
+    assert.equal(co_trong_chu(chu, 0), false);
   });
 });
