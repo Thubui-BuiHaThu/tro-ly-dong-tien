@@ -133,6 +133,14 @@ export function soi_dau_hieu(chu: string): DauHieu[] {
   return ra;
 }
 
+/**
+ * Nội dung có nói tới vay tiền / giải ngân / duyệt hồ sơ / nhận tiền không.
+ * "Đòi phí trước khi giải ngân" chỉ có nghĩa khi có khoản vay; phí cửa hàng thu khi ký trả góp mua hàng thì không tính.
+ */
+export function co_ngu_canh_vay(chu: string): boolean {
+  return /giai ngan|khoan vay|\bvay\b|duyet (ho so|khoan|vay)|duoc duyet|nhan tien|kich hoat/.test(bo_dau(chu).toLowerCase());
+}
+
 export function gop_dau_hieu(...nguon: DauHieu[][]): DauHieu[] {
   const daCo = new Set<LoaiDauHieu>();
   const ra: DauHieu[] = [];

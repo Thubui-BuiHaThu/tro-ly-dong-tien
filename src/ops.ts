@@ -107,6 +107,34 @@ export function phan_loai(signals: DauHieuOps[], laiNam: number | null): { kieu:
   return { kieu, diem, muc };
 }
 
+// ---------- Hai nhãn riêng: Nguy cơ lừa đảo và Chi phí vay ----------
+
+export type MucChiPhiVay = 'thap' | 'trung_binh' | 'cao';
+export const NHAN_CHI_PHI_VAY: Record<MucChiPhiVay, string> = { thap: 'Thấp', trung_binh: 'Trung bình', cao: 'Cao' };
+export const GHI_CHU_CHI_PHI_VAY = 'Chi phí vay theo lãi năm thật, ngưỡng do đội MeMe FinGuard đặt: dưới 10% Thấp, 10–20% Trung bình, trên 20% Cao.';
+
+/**
+ * Chi phí vay từ lãi năm thật (phần thập phân). Xếp theo số % đã làm tròn mà người dùng nhìn thấy,
+ * để "20%" luôn là Trung bình. null khi chưa tính được lãi.
+ */
+export function muc_chi_phi_vay(laiNam: number | null | undefined): MucChiPhiVay | null {
+  if (laiNam == null || !Number.isFinite(laiNam)) return null;
+  const pt = Math.round(laiNam * 100);
+  return pt < 10 ? 'thap' : pt <= 20 ? 'trung_binh' : 'cao';
+}
+
+/** Hai nhãn cho kết quả soi ưu đãi. Nguy cơ lừa đảo giữ nguyên cách chấm của phan_loai. */
+export function hai_nhan(kinds: LoaiDauHieu[], laiNam: number | null) {
+  const lai = laiNam != null && Number.isFinite(laiNam) ? laiNam : null;
+  const signals = cac_dau_hieu(kinds, lai);
+  const { kieu, diem, muc } = phan_loai(signals, lai);
+  const chiPhi = muc_chi_phi_vay(lai);
+  return {
+    luaDao: { muc, nhan: NHAN_RUI_RO[muc], diem, kieu, signals },
+    chiPhi: chiPhi ? { muc: chiPhi, nhan: NHAN_CHI_PHI_VAY[chiPhi], phanTram: Math.round((lai as number) * 100) } : null,
+  };
+}
+
 /** Đoán kênh từ nội dung; người dùng sửa lại được trước khi chia sẻ. */
 export function doan_kenh(chu: string): Kenh {
   const s = bo_dau(chu).toLowerCase();
@@ -175,6 +203,8 @@ export type TongHop = {
     rui_ro: string;
     diem: number;
     lai_nam_phan_tram: number | null;
+    /** Nhãn Chi phí vay theo lãi năm thật (null nếu không tính được lãi). */
+    chi_phi_vay: string | null;
     kenh: string;
     dau_hieu: string[];
     noi_dung: string;
@@ -218,6 +248,10 @@ export function tong_hop(rows: DongBaoCao[], now: Date, soMau = 10): TongHop {
       rui_ro: NHAN_RUI_RO[r.risk_level] ?? r.risk_level,
       diem: r.risk_score,
       lai_nam_phan_tram: r.est_yearly_rate == null ? null : Math.round(Number(r.est_yearly_rate) * 100),
+      chi_phi_vay: (() => {
+        const m = muc_chi_phi_vay(r.est_yearly_rate == null ? null : Number(r.est_yearly_rate));
+        return m ? NHAN_CHI_PHI_VAY[m] : null;
+      })(),
       kenh: NHAN_KENH[r.channel] ?? r.channel,
       dau_hieu: r.signals.map((s) => NHAN_DAU_HIEU_OPS[s] ?? s),
       noi_dung: r.redacted_text,

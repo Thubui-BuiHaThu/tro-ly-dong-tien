@@ -71,7 +71,8 @@ const TRA_VE: [string, string][] = [
   ['extracted', 'Số AI đọc được: sản phẩm, giá, số kỳ, lãi %/tháng, cách tính lãi, phí mỗi tháng, phí trả trước, lời hứa.'],
   ['realCost', 'Do code tính: các kỳ trả, tổng trả, tiền trả thêm, lãi năm thật (%). null nếu chưa đủ số.'],
   ['redFlags, domains', 'Dấu hiệu lừa đảo (đòi phí trước, hỏi OTP/mật khẩu, link lạ, khác) và tên miền trong nội dung.'],
-  ['risk', 'Mức rủi ro thap / trung_binh / cao, điểm, kiểu lừa đảo nghi ngờ và các tín hiệu đã cộng điểm.'],
+  ['fraudRisk', 'Nguy cơ lừa đảo, theo dấu hiệu: thap / trung_binh / cao, điểm, kiểu lừa đảo nghi ngờ và các tín hiệu đã cộng điểm.'],
+  ['borrowingCost', 'Chi phí vay, theo lãi năm thật: dưới 10% thap, 10–20% trung_binh, trên 20% cao (ngưỡng do đội MeMe FinGuard đặt). null nếu chưa tính được lãi.'],
   ['verdict', 'Chỉ khi gửi cashflow và đủ số: nen / can_nhac / chua_nen, số dư cuối 6 tháng, tháng âm, sức khỏe tài chính từng tháng, tháng rơi vào Báo động, phương án chờ mua trả thẳng.'],
   ['notes', 'Ghi chú cho bên tích hợp.'],
 ];
@@ -132,7 +133,7 @@ export function TrangNhaPhatTrien({ onVe }: { onVe: () => void }) {
       <Text style={styles.h1}>API soi ưu đãi và tin nhắn (bản demo)</Text>
       <Text style={styles.muted}>
         Gửi chữ hoặc ảnh của một quảng cáo trả góp, lời mời vay hay tin nhắn. API đọc các con số, tính lãi năm thật, tìm dấu hiệu lừa
-        đảo, chấm mức rủi ro; nếu kèm dòng tiền hằng tháng thì kết luận Nên / Cân nhắc / Chưa nên. Dùng đúng phần đọc và phần tính
+        đảo, trả hai nhãn riêng “Nguy cơ lừa đảo” và “Chi phí vay”; nếu kèm dòng tiền hằng tháng thì kết luận Nên / Cân nhắc / Chưa nên. Dùng đúng phần đọc và phần tính
         của app MeMe FinGuard.
       </Text>
 
@@ -187,15 +188,16 @@ export function TrangNhaPhatTrien({ onVe }: { onVe: () => void }) {
         </Text>
         <Code>{`if (kq.verdict?.code === 'chua_nen' || kq.verdict?.alertMonths.length) hienCanhBao(kq);
 hienDong('Lãi năm thật', kq.realCost.realYearlyRatePercent + '%');
-hienDong('Trả thêm', kq.realCost.extraCost);`}</Code>
+hienDong('Trả thêm', kq.realCost.extraCost);
+hienDong('Chi phí vay', kq.borrowingCost?.label);  // tách riêng với nguy cơ lừa đảo`}</Code>
         <Text style={styles.h3}>2. Trước khi mở link trong tin nhắn</Text>
         <Text style={styles.p}>
           1) Người dùng chạm vào một link trong tin nhắn chuyển tiền, chat hỗ trợ hay SMS mà ví nhận được. 2) Trước khi mở trình duyệt, ví
-          gửi nội dung tin nhắn tới /api/v1/scan. 3) Nếu risk.level là cao: chặn mở ngay, hiện các redFlags (ví dụ “đòi phí trước khi giải
+          gửi nội dung tin nhắn tới /api/v1/scan. 3) Nếu fraudRisk.level là cao: chặn mở ngay, hiện các redFlags (ví dụ “đòi phí trước khi giải
           ngân”, “hỏi mã OTP”) và tên miền trong domains; nếu trung_binh: hiện cảnh báo, cho mở sau khi người dùng xác nhận; nếu thap: mở
           bình thường.
         </Text>
-        <Code>{`switch (kq.risk.level) {
+        <Code>{`switch (kq.fraudRisk.level) {
   case 'cao':        return chanVaGiaiThich(kq.redFlags, kq.domains);
   case 'trung_binh': return hoiTruocKhiMo(kq.redFlags);
   default:           return moLink();

@@ -18,6 +18,7 @@ import {
   soi_dau_hieu,
 } from '../soi_uu_dai';
 import { type HoSo, type KetLuan, NHAN_KET_LUAN, TAM_TRANG } from '../tinh_toan';
+import { GHI_CHU_CHI_PHI_VAY, type MucChiPhiVay, type MucRuiRo, hai_nhan } from '../ops';
 import { GHI_CHU_CHI_SO, cau_bao_dong, thang_bao_dong } from '../suc_khoe';
 import { cac_thang_xau } from '../tro_ly';
 import { TheChiaSe } from './TheChiaSe';
@@ -344,6 +345,7 @@ function KetQua({
         <Dong nhan="Trả mỗi tháng" giaTri={formatVND(pt.moiThang)} />
         <Dong nhan="Tốn thêm so với giá" giaTri={formatVND(pt.tonThem)} />
         <Dong nhan="Lãi thật ước tính" giaTri={`khoảng ${Math.round(pt.laiNam * 100)}%/năm`} dam />
+        <HaiNhan dauHieu={dauHieu} laiNam={pt.laiNam} />
         {uuDai.promises.length > 0 && <Text style={styles.muted}>Quảng cáo hứa: {uuDai.promises.join(', ')}</Text>}
 
         <Text style={[styles.sectionTitle, styles.mt12]}>Dòng tiền 6 tháng nếu mua theo ưu đãi này</Text>
@@ -384,6 +386,36 @@ function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boole
 }
 
 /** Số liệu code đã tính, gửi cho AI để giải thích (AI không được tự tính thêm). */
+const MAU_MUC: Record<MucRuiRo | MucChiPhiVay, string> = { thap: '#15803d', trung_binh: '#b45309', cao: '#b91c1c' };
+
+/** Hai nhãn riêng: Nguy cơ lừa đảo (dấu hiệu, như trước) và Chi phí vay (lãi năm thật, ngưỡng do đội đặt). */
+function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number }) {
+  const n = hai_nhan(dauHieu.map((d) => d.kind), laiNam);
+  return (
+    <View style={styles.mt12}>
+      <View style={styles.haiNhan}>
+        <View style={styles.nhanO}>
+          <Text style={styles.nhanTieuDe}>Nguy cơ lừa đảo</Text>
+          <Text style={[styles.nhanGiaTri, { backgroundColor: MAU_MUC[n.luaDao.muc] }]}>{n.luaDao.nhan}</Text>
+          <Text style={styles.nhanChu}>
+            Theo dấu hiệu: đòi phí trước, hỏi OTP/mật khẩu, link lạ, lãi bất thường (điểm {n.luaDao.diem}).
+          </Text>
+        </View>
+        <View style={styles.nhanO}>
+          <Text style={styles.nhanTieuDe}>Chi phí vay</Text>
+          {n.chiPhi ? (
+            <Text style={[styles.nhanGiaTri, { backgroundColor: MAU_MUC[n.chiPhi.muc] }]}>{n.chiPhi.nhan}</Text>
+          ) : (
+            <Text style={[styles.nhanGiaTri, styles.nhanXam]}>Chưa tính được</Text>
+          )}
+          <Text style={styles.nhanChu}>{n.chiPhi ? `Lãi năm thật khoảng ${n.chiPhi.phanTram}%.` : 'Thiếu số để tính lãi năm thật.'}</Text>
+        </View>
+      </View>
+      <Text style={styles.muted}>{GHI_CHU_CHI_PHI_VAY}</Text>
+    </View>
+  );
+}
+
 function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[]) {
   return {
     product: uuDai.product,
@@ -413,6 +445,8 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[]) {
         }
       : null,
     redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+    scamRiskLabel: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).luaDao.nhan,
+    borrowingCostLabel: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).chiPhi?.nhan ?? null,
   };
 }
 
@@ -554,6 +588,12 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
 }
 
 const styles = StyleSheet.create({
+  haiNhan: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  nhanO: { flex: 1, minWidth: 150, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, padding: 10 },
+  nhanTieuDe: { fontSize: 12, fontWeight: '700', color: '#6b7280', textTransform: 'uppercase' },
+  nhanGiaTri: { alignSelf: 'flex-start', color: '#fff', fontWeight: '800', fontSize: 15, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginTop: 4 },
+  nhanXam: { backgroundColor: '#9ca3af' },
+  nhanChu: { fontSize: 12, color: '#374151', marginTop: 4, lineHeight: 17 },
   baoDong: { backgroundColor: '#fdecea', borderWidth: 1, borderColor: '#f5b7b1' },
   baoDongTitle: { fontSize: 15, fontWeight: '700', color: '#922b21', marginBottom: 6 },
   baoDongText: { fontSize: 14, color: '#5b1a14', lineHeight: 20, marginBottom: 4 },

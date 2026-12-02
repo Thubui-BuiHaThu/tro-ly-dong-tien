@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ops_ban_tin, ops_reset, ops_tong_hop } from '../api';
-import type { BanTin, TongHop } from '../ops';
+import { type BanTin, GHI_CHU_CHI_PHI_VAY, type TongHop } from '../ops';
 import { GHI_CHU_CHI_SO } from '../suc_khoe';
 
 const RED = '#c0392b';
@@ -168,18 +168,30 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
             ))}
           </Bang>
 
-          <Bang tieuDe="Mẫu tiêu biểu 7 ngày qua (xếp theo mức rủi ro)" cot={['Rủi ro', 'Kiểu · kênh · lãi năm · ngày', 'Nội dung đã ẩn thông tin']} rong={[1, 2, 4]}>
+          <Bang
+            tieuDe="Mẫu tiêu biểu 7 ngày qua (xếp theo nguy cơ lừa đảo)"
+            cot={['Nguy cơ lừa đảo', 'Chi phí vay', 'Kiểu · kênh · ngày', 'Nội dung đã ẩn thông tin']}
+            rong={[1.2, 1.2, 2, 4]}
+          >
             {th.mauTieuBieu.length === 0 && <Text style={styles.muted}>Chưa có báo cáo.</Text>}
             {th.mauTieuBieu.map((m, i) => (
               <View key={i} style={styles.hang}>
-                <View style={[styles.o, { flex: 1 }]}>
+                <View style={[styles.o, { flex: 1.2 }]}>
                   <Text style={[styles.nhanRuiRo, { backgroundColor: MAU_RUI_RO[m.rui_ro] ?? '#6b7280' }]}>{m.rui_ro}</Text>
                   <Text style={styles.nho}>điểm {m.diem}</Text>
+                </View>
+                <View style={[styles.o, { flex: 1.2 }]}>
+                  {m.chi_phi_vay ? (
+                    <Text style={[styles.nhanRuiRo, { backgroundColor: MAU_RUI_RO[m.chi_phi_vay] ?? '#6b7280' }]}>{m.chi_phi_vay}</Text>
+                  ) : (
+                    <Text style={styles.nho}>—</Text>
+                  )}
+                  <Text style={styles.nho}>{m.lai_nam_phan_tram == null ? 'chưa tính được lãi' : `lãi ~${m.lai_nam_phan_tram}%/năm`}</Text>
                 </View>
                 <View style={[styles.o, { flex: 2 }]}>
                   <Text style={styles.td}>{m.kieu}</Text>
                   <Text style={styles.nho}>
-                    {m.kenh} · {m.lai_nam_phan_tram == null ? 'lãi —' : `~${m.lai_nam_phan_tram}%/năm`} · {ngay(m.ngay)}
+                    {m.kenh} · {ngay(m.ngay)}
                   </Text>
                   <Text style={[styles.the, m.minh_hoa ? styles.theMinhHoa : styles.theThat]}>{m.minh_hoa ? 'minh họa' : 'thật'}</Text>
                 </View>
@@ -189,6 +201,9 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
                 </View>
               </View>
             ))}
+            <Text style={styles.nho}>
+              Nguy cơ lừa đảo chấm theo dấu hiệu. {GHI_CHU_CHI_PHI_VAY} Lãi cao không có nghĩa là lừa đảo.
+            </Text>
           </Bang>
 
           <Bang tieuDe="Tên miền xuất hiện nhiều nhất" cot={['Tên miền', '7 ngày qua', 'Trước đó']} rong={[3, 1, 1]}>

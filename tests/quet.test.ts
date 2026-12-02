@@ -5,8 +5,8 @@ import { describe, it } from 'node:test';
 
 import { type DaDoc, LoiDauVao, doc_dong_tien, ket_qua_quet } from '../src/quet';
 import { giay_cho } from '../src/gioi_han';
-import { phan_tich } from '../src/soi_uu_dai';
-import { du_bao } from '../src/tinh_toan';
+import { co_ngu_canh_vay, phan_tich } from '../src/soi_uu_dai';
+import { du_bao, ly_do_ket_luan, mo_phong_mua } from '../src/tinh_toan';
 import { HO_SO_LINH } from '../src/linh';
 
 const LINH_API = {
@@ -48,7 +48,8 @@ describe('Kết quả quét', () => {
     const kq = ket_qua_quet(laptop, null);
     assert.equal(kq.realCost?.realYearlyRatePercent, 27);
     assert.equal(kq.realCost?.extraCost, 480_000);
-    assert.equal(kq.risk.level, 'thap');
+    assert.equal(kq.fraudRisk.level, 'thap');
+    assert.equal(kq.borrowingCost?.level, 'cao');
     assert.equal(kq.verdict, null);
     assert.match(String(kq.notes[0]), /cashflow/);
   });
@@ -74,8 +75,9 @@ describe('Kết quả quét', () => {
     const kq = ket_qua_quet(tin, doc_dong_tien(LINH_API));
     assert.equal(kq.realCost, null);
     assert.equal(kq.verdict, null);
-    assert.equal(kq.risk.level, 'cao');
-    assert.equal(kq.risk.scamType, 'lua_otp');
+    assert.equal(kq.fraudRisk.level, 'cao');
+    assert.equal(kq.fraudRisk.scamType, 'lua_otp');
+    assert.equal(kq.borrowingCost, null);
     assert.deepEqual(kq.domains, ['vaynhanh-24h.xyz']);
     assert.ok(!JSON.stringify(kq).includes('Vay 30tr duyệt ngay'));
   });
@@ -87,5 +89,19 @@ describe('Giới hạn mỗi phút', () => {
     const luot = Array.from({ length: 11 }, (_, i) => new Date(now.getTime() - 55_000 + i * 5_000).toISOString());
     // Lượt [0] ở -55s, lượt [1] ở -50s: sau 10 giây còn 9 lượt, gọi thêm 1 là đủ 10.
     assert.equal(giay_cho(luot, now, 10), 10);
+  });
+});
+
+describe('Lỗi từ lần chạy 30 mẫu', () => {
+  it('Phí chuyển đổi trả góp ở cửa hàng không phải ngữ cảnh vay; tin vay đòi phí thì có', () => {
+    assert.equal(co_ngu_canh_vay('Điện thoại 12.990.000đ trả góp 0%. Phí chuyển đổi trả góp 195.000đ thu một lần khi ký'), false);
+    assert.equal(co_ngu_canh_vay('Chuyển phí bảo hiểm 2.000.000đ trước để được giải ngân'), true);
+    assert.equal(co_ngu_canh_vay('Hỗ trợ vay 10tr, đóng trước phí hồ sơ 500k'), true);
+  });
+  it('Lý do kết luận do code viết: tai nghe 500k của Linh là Cân nhắc vì T1 còn 0đ', () => {
+    const kq = mo_phong_mua(HO_SO_LINH, 500_000, { cach: 'mua_ngay' });
+    assert.equal(kq.verdict, 'consider');
+    assert.equal(ly_do_ket_luan(kq.balances, kq.thangMua), 'Không âm, nhưng cuối T1 (còn 0đ), T2 (còn 500.000đ) còn dưới 1.000.000đ để dự phòng.');
+    assert.match(ly_do_ket_luan(mo_phong_mua(HO_SO_LINH, 6_000_000, { cach: 'mua_ngay' }).balances, 1), /^Số dư bị âm ở T1 \(-5\.500\.000đ\)/);
   });
 });

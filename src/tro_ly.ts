@@ -1,6 +1,7 @@
 // Trợ lý chat: các công cụ AI được gọi (theo plan-moi, không có doi_ke_hoach) và code chạy chúng.
 // AI chỉ chọn công cụ và điền tham số; mọi con số đều do code ở đây tính.
 // Công cụ "cần duyệt" (luu_khoan, tao_ke_hoach, tao_nhac_no) KHÔNG lưu gì: chỉ trả đề xuất để app hiện thẻ.
+import { GHI_CHU_CHI_PHI_VAY, hai_nhan } from './ops';
 import {
   type HanhDong,
   type UuDai,
@@ -21,6 +22,7 @@ import {
   TAM_TRANG,
   du_bao,
   mo_phong_mua,
+  ly_do_ket_luan,
   tam_trang,
 } from './tinh_toan';
 
@@ -186,6 +188,7 @@ export const CONG_CU = [
     type: 'function',
     name: 'mo_phong_mua',
     description:
+      'CHỈ dùng khi người dùng HỎI có nên mua / mua được không (món chưa mua). Khoản trả góp người dùng ĐANG trả thì dùng luu_khoan, không dùng công cụ này. ' +
       'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Nên / Cân nhắc / Chưa nên. ' +
       'cach: mua_ngay (tiền mặt tháng 1), tra_gop (trả góp), cho_mua (để dành rồi mua tiền mặt cuối thang_mua). ' +
       'Trả góp có lãi: cach_tinh_lai = goc_ban_dau hoặc du_no_giam_dan CHỈ KHI người dùng đã nói rõ; chưa nói thì để chua_ro.',
@@ -234,7 +237,8 @@ export const CONG_CU = [
     description:
       'Đề xuất lưu các khoản thu, chi, nợ vừa trích từ lời người dùng. KHÔNG lưu ngay: app hiện thẻ để người dùng kiểm tra và bấm xác nhận. ' +
       'loai: income (thu nhập hằng tháng), fixed (chi cố định hằng tháng như tiền trọ, gym), living (sinh hoạt hằng tháng), ' +
-      'one_off (chi một lần), debt (trả góp / trả sau, so_tien là tiền trả mỗi tháng, so_thang là số kỳ còn lại - bắt buộc).',
+      'one_off (chi một lần), debt (trả góp / trả sau, so_tien là tiền trả mỗi tháng, so_thang là số kỳ còn lại - bắt buộc). ' +
+      'Người dùng kể một khoản đã mua và đang trả góp ("mua X trả góp 1tr2 mỗi tháng, còn 10 kỳ") là debt: gọi công cụ này, không mô phỏng mua.',
     parameters: {
       type: 'object',
       properties: {
@@ -351,6 +355,7 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: {
           verdict: NHAN_KET_LUAN[kq.verdict],
+          verdictReason: ly_do_ket_luan(kq.balances, kq.thangMua),
           paymentEachMonth: tron(kq.moiKy),
           months: kq.soKy,
           totalExtraCost: tron(kq.tongLai),
@@ -390,11 +395,16 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
           extraCost: tron(pt.tonThem),
           realYearlyRatePercent: Math.round(pt.laiNam * 100),
           verdict: NHAN_KET_LUAN[pt.ketQua.verdict],
+          verdictReason: ly_do_ket_luan(pt.ketQua.balances, pt.ketQua.thangMua),
           balancesEnd: pt.ketQua.balances.map(tron),
           ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
           moods: pt.tamTrang.map((t) => nhanMuc(t.muc)),
           waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, verdict: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
           redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+          // Hai nhãn riêng; lãi cao không có nghĩa là lừa đảo.
+          scamRisk: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).luaDao.nhan,
+          borrowingCost: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).chiPhi?.nhan ?? null,
+          borrowingCostThresholds: GHI_CHU_CHI_PHI_VAY,
         },
         simulation: { verdict: NHAN_KET_LUAN[pt.ketQua.verdict], balances: pt.ketQua.balances.map(tron), moods: pt.tamTrang.map((t) => nhanMuc(t.muc)) },
       };

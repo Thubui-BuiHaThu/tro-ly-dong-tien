@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop, dung_ma_admin, giay_cho_ban_tin, dem_bao_dong } from '../src/ops';
+import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop, dung_ma_admin, giay_cho_ban_tin, dem_bao_dong, muc_chi_phi_vay, hai_nhan, cac_dau_hieu } from '../src/ops';
 
 const TIN =
   'Chúc mừng! Hồ sơ vay 20tr của bạn đã duyệt. Chuyển trước phí bảo hiểm 1.500.000đ vào STK 0123456789 - NGUYEN VAN AN để giải ngân. ' +
@@ -134,5 +134,21 @@ describe('Đếm người rơi vào Báo động', () => {
     const now = new Date('2026-12-02T10:00:00Z');
     const r = (ngay: number, nguoi: string) => ({ created_at: new Date(now.getTime() - ngay * 86_400_000).toISOString(), nguoi });
     assert.deepEqual(dem_bao_dong([r(0.1, 'a'), r(1, 'a'), r(2, 'b'), r(8, 'a'), r(9, 'c'), r(20, 'd')], now), { nguoi7: 2, luot7: 3, nguoiTruoc: 2 });
+  });
+});
+
+describe('Hai nhãn: Nguy cơ lừa đảo và Chi phí vay', () => {
+  it('Chi phí vay theo ngưỡng 10% / 20% (theo số % làm tròn)', () => {
+    assert.deepEqual([0, 0.094, 0.096, 0.15, 0.2, 0.204, 0.206, 0.36].map(muc_chi_phi_vay), ['thap', 'thap', 'trung_binh', 'trung_binh', 'trung_binh', 'trung_binh', 'cao', 'cao']);
+    assert.equal(muc_chi_phi_vay(null), null);
+    assert.equal(muc_chi_phi_vay(NaN), null);
+  });
+  it('Lãi 27%/năm không dấu hiệu: lừa đảo Thấp nhưng chi phí vay Cao; điểm lừa đảo giữ nguyên phan_loai', () => {
+    const n = hai_nhan([], 0.27);
+    assert.equal(n.luaDao.nhan, 'Thấp');
+    assert.equal(n.luaDao.diem, phan_loai(cac_dau_hieu([], 0.27), 0.27).diem);
+    assert.deepEqual(n.chiPhi, { muc: 'cao', nhan: 'Cao', phanTram: 27 });
+    assert.equal(hai_nhan(['upfront_fee', 'asks_password_otp'], null).chiPhi, null);
+    assert.equal(hai_nhan(['upfront_fee', 'asks_password_otp'], null).luaDao.muc, 'cao');
   });
 });

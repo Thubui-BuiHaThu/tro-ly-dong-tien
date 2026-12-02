@@ -193,6 +193,17 @@ export function ket_luan(balances: number[], thangMua: number): KetLuan {
   return tuThangMua.every((b) => b >= NGUONG_AN_TOAN) ? 'buy' : 'consider';
 }
 
+const tienNgan = (x: number) => `${Math.round(x).toLocaleString('vi-VN').replace(/,/g, '.')}đ`;
+
+/** Lý do của kết luận, do code viết (AI chỉ nhắc lại): tháng âm, hoặc tháng còn dưới 1 triệu từ tháng mua. */
+export function ly_do_ket_luan(balances: number[], thangMua: number): string {
+  const am = balances.flatMap((b, i) => (b < 0 ? [`T${i + 1} (${tienNgan(b)})`] : []));
+  if (am.length) return `Số dư bị âm ở ${am.join(', ')}.`;
+  const mong = balances.flatMap((b, i) => (i + 1 >= thangMua && b < NGUONG_AN_TOAN ? [`T${i + 1} (còn ${tienNgan(b)})`] : []));
+  if (mong.length) return `Không âm, nhưng cuối ${mong.join(', ')} còn dưới ${tienNgan(NGUONG_AN_TOAN)} để dự phòng.`;
+  return `Từ tháng mua trở đi, cuối tháng nào cũng còn ít nhất ${tienNgan(NGUONG_AN_TOAN)}.`;
+}
+
 export function mo_phong_mua(
   hoSo: HoSo,
   gia: number,

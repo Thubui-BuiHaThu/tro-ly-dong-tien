@@ -76,7 +76,7 @@ export function TheChiaSe({ nguon, dauHieu, laiNam, onMoOps }: { nguon: string; 
         <>
           <View style={styles.xemTruoc}>
             <Dong nhan="Kiểu" giaTri={NHAN_KIEU[xemTruoc.scam_type]} />
-            <Dong nhan="Mức rủi ro" giaTri={`${NHAN_RUI_RO[xemTruoc.risk_level]} (điểm ${xemTruoc.risk_score})`} />
+            <Dong nhan="Nguy cơ lừa đảo" giaTri={`${NHAN_RUI_RO[xemTruoc.risk_level]} (điểm ${xemTruoc.risk_score})`} />
             <Dong nhan="Dấu hiệu" giaTri={xemTruoc.signals.map((s) => NHAN_DAU_HIEU_OPS[s]).join(', ') || 'Không có'} />
             <Dong nhan="Lãi năm ước tính" giaTri={xemTruoc.est_yearly_rate == null ? 'Không rõ' : `khoảng ${Math.round(xemTruoc.est_yearly_rate * 100)}%`} />
             <Text style={styles.nhan}>Kênh nhận được</Text>

@@ -1,5 +1,5 @@
 // API công khai /api/v1/scan: dựng kết quả từ phần AI đọc (giống api/offer) bằng đúng các hàm tính của app.
-import { NHAN_DAU_HIEU_OPS, NHAN_KIEU, NHAN_RUI_RO, cac_dau_hieu, phan_loai, ten_mien } from './ops';
+import { GHI_CHU_CHI_PHI_VAY, NHAN_DAU_HIEU_OPS, NHAN_KIEU, hai_nhan, ten_mien } from './ops';
 import { type DauHieu, type LoaiDauHieu, type UuDai, NHAN_DAU_HIEU, cac_ky_tra, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
 import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
 import { type HoSo, type Khoan, type No, NHAN_KET_LUAN, TAM_TRANG, lai_that } from './tinh_toan';
@@ -77,8 +77,7 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
     };
   }
 
-  const signals = cac_dau_hieu(dauHieu.map((d) => d.kind as LoaiDauHieu), laiNam);
-  const { kieu, diem, muc } = phan_loai(signals, laiNam);
+  const nhan = hai_nhan(dauHieu.map((d) => d.kind as LoaiDauHieu), laiNam);
 
   let verdict = null;
   if (hoSo && duSo) {
@@ -111,14 +110,18 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
     realCost,
     redFlags: dauHieu.map((d) => ({ kind: d.kind, label: NHAN_DAU_HIEU[d.kind], detail: d.detail })),
     domains: ten_mien(doc.sourceText),
-    risk: {
-      level: muc,
-      label: NHAN_RUI_RO[muc],
-      score: diem,
-      scamType: kieu,
-      scamTypeLabel: NHAN_KIEU[kieu],
-      signals: signals.map((s) => ({ code: s, label: NHAN_DAU_HIEU_OPS[s] })),
+    // Hai nhãn riêng: nguy cơ lừa đảo (theo dấu hiệu) và chi phí vay (theo lãi năm thật). Lãi cao không có nghĩa là lừa đảo.
+    fraudRisk: {
+      level: nhan.luaDao.muc,
+      label: nhan.luaDao.nhan,
+      score: nhan.luaDao.diem,
+      scamType: nhan.luaDao.kieu,
+      scamTypeLabel: NHAN_KIEU[nhan.luaDao.kieu],
+      signals: nhan.luaDao.signals.map((s) => ({ code: s, label: NHAN_DAU_HIEU_OPS[s] })),
     },
+    borrowingCost: nhan.chiPhi
+      ? { level: nhan.chiPhi.muc, label: nhan.chiPhi.nhan, realYearlyRatePercent: nhan.chiPhi.phanTram, thresholds: GHI_CHU_CHI_PHI_VAY }
+      : null,
     verdict,
     notes: [
       hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Nên / Cân nhắc / Chưa nên.',
