@@ -5,10 +5,8 @@
 //     → AI giải thích ngắn bằng tiếng Việt, CHỈ dùng các con số code đã tính trong facts.
 // Gemini API key chỉ nằm ở biến môi trường server.
 
-import { LoiAI, loi_tieng_viet, phan_hoi_loi } from '../src/loi_gemini';
+import { LoiAI, goi_gemini, phan_hoi_loi } from '../src/loi_gemini';
 
-const MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_IMAGE_BASE64 = 4_000_000; // Vercel giới hạn body 4,5 MB
 const MAX_TEXT = 5_000;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -17,55 +15,6 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'ima
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mime_type: string };
 
-async function goi_gemini(system: string, input: Part[], schema: object): Promise<unknown> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new LoiAI('Server chưa có GEMINI_API_KEY.', 500);
-
-  let res: Response;
-  try {
-    res = await fetch(GEMINI_URL, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
-      body: JSON.stringify({
-        model: MODEL,
-        system_instruction: system,
-        input,
-        response_format: { type: 'text', mime_type: 'application/json', schema },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-  } catch {
-    throw new LoiAI('Không kết nối được trợ lý AI. Bạn thử lại nhé.', 504);
-  }
-
-  const body = (await res.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
-    status?: string;
-    steps?: { type?: string; content?: { type?: string; text?: string }[] }[];
-  } | null;
-
-  if (!res.ok || body?.error) {
-    console.error('Gemini error', res.status, body?.error?.code, body?.error?.message);
-    throw loi_tieng_viet(res.status, body?.error?.code, body?.error?.message);
-  }
-  if (body?.status && body.status !== 'completed') {
-    console.error('Gemini status', body.status);
-    throw new LoiAI('AI chưa trả lời xong. Bạn thử lại nhé.', 502);
-  }
-
-  const text = (body?.steps ?? [])
-    .filter((s) => s.type === 'model_output')
-    .flatMap((s) => s.content ?? [])
-    .filter((c) => c.type === 'text' && typeof c.text === 'string')
-    .map((c) => c.text)
-    .join('');
-  try {
-    return JSON.parse(text);
-  } catch {
-    console.error('Gemini non-JSON output', text.slice(0, 200));
-    throw new LoiAI('AI trả lời sai định dạng. Bạn thử lại nhé.', 502);
-  }
-}
 
 // ---------- Bước 1: đọc ưu đãi ----------
 

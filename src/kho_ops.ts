@@ -1,0 +1,53 @@
+// CHỈ dùng ở server (api/): đọc/ghi bảng scam_reports bằng secret key (vai trò service_role).
+// App không bao giờ import file này; bảng scam_reports không có policy nào cho anon/authenticated.
+import type { DongBaoCao } from './ops';
+
+function cau_hinh() {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const pub = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !pub || !secret) throw new Error('Server thiếu cấu hình Supabase.');
+  return { url, pub, secret };
+}
+
+const COT = 'created_at,scam_type,signals,risk_level,risk_score,est_yearly_rate,channel,redacted_text,domains,is_demo';
+
+async function rest(path: string, init: RequestInit = {}): Promise<unknown> {
+  const { url, secret } = cau_hinh();
+  const res = await fetch(`${url}/rest/v1/${path}`, {
+    ...init,
+    headers: { apikey: secret, Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    console.error('scam_reports', init.method ?? 'GET', res.status, JSON.stringify(body)?.slice(0, 300));
+    throw new Error(res.status === 404 ? 'Chưa tạo bảng scam_reports trên Supabase.' : 'Không đọc/ghi được dữ liệu báo cáo.');
+  }
+  return body;
+}
+
+/** Token có phải phiên dùng thử hợp lệ của app không (chống gửi rác). Không giữ lại user id. */
+export async function la_phien_hop_le(token: string): Promise<boolean> {
+  const { url, pub } = cau_hinh();
+  const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: pub, Authorization: `Bearer ${token}` } });
+  return res.ok;
+}
+
+export async function doc_bao_cao(tu: Date): Promise<DongBaoCao[]> {
+  const rows = (await rest(`scam_reports?select=${COT}&created_at=gte.${encodeURIComponent(tu.toISOString())}&order=created_at.desc&limit=5000`)) as DongBaoCao[];
+  return rows.map((r) => ({ ...r, est_yearly_rate: r.est_yearly_rate == null ? null : Number(r.est_yearly_rate) }));
+}
+
+export async function dem_minh_hoa(): Promise<number> {
+  const rows = (await rest('scam_reports?select=id&is_demo=eq.true&limit=1')) as unknown[];
+  return rows.length;
+}
+
+export async function them_bao_cao(rows: Omit<DongBaoCao, 'created_at' | 'is_demo'>[] | DongBaoCao[]): Promise<void> {
+  if (rows.length === 0) return;
+  await rest('scam_reports', { method: 'POST', body: JSON.stringify(rows), headers: { Prefer: 'return=minimal' } });
+}
+
+export async function xoa_minh_hoa(): Promise<void> {
+  await rest('scam_reports?is_demo=eq.true', { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+}

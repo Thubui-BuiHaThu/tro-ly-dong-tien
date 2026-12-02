@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { dung_thu_ngay } from '../du_lieu';
 
 /** Màn đầu: giới thiệu, xin đồng ý xử lý dữ liệu, nút "Dùng thử ngay". */
-export function ManDau({ onVao, loiTai }: { onVao: () => void; loiTai?: string | null }) {
+export function ManDau({ onVao, onMoOps, loiTai }: { onVao: () => void; onMoOps: () => void; loiTai?: string | null }) {
   const [dongY, setDongY] = useState(false);
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
@@ -49,6 +49,9 @@ export function ManDau({ onVao, loiTai }: { onVao: () => void; loiTai?: string |
         {dang ? <ActivityIndicator color="#fff" /> : <Text style={styles.nutText}>Dùng thử ngay</Text>}
       </Pressable>
       {!dongY && <Text style={styles.goiY}>Đánh dấu ô đồng ý ở trên để bắt đầu.</Text>}
+      <Pressable style={styles.nutOps} onPress={onMoOps}>
+        <Text style={styles.nutOpsText}>🛡️ Góc nhìn đội vận hành: Bảng cảnh báo chống gian lận →</Text>
+      </Pressable>
       <Text style={styles.chuY}>Thông tin chỉ để tham khảo, không phải lời khuyên đầu tư.</Text>
     </ScrollView>
   );
@@ -82,5 +85,7 @@ const styles = StyleSheet.create({
   tat: { opacity: 0.4 },
   nutText: { color: '#fff', fontWeight: '700', fontSize: 17 },
   goiY: { color: '#6b7280', fontSize: 13, textAlign: 'center', marginTop: 8 },
+  nutOps: { marginTop: 24, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center', backgroundColor: '#fff' },
+  nutOpsText: { color: '#1d4ed8', fontWeight: '600', textAlign: 'center' },
   chuY: { color: '#9ca3af', fontSize: 12, textAlign: 'center', marginTop: 20 },
 });

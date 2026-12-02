@@ -19,6 +19,7 @@ import {
 } from '../soi_uu_dai';
 import { type HoSo, type KetLuan, NHAN_KET_LUAN, TAM_TRANG } from '../tinh_toan';
 import { cac_thang_xau } from '../tro_ly';
+import { TheChiaSe } from './TheChiaSe';
 
 const VI_DU = 'Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng';
 const RED = '#c0392b';
@@ -31,7 +32,7 @@ const NHAN_CACH_TINH: Record<CachTinhLai, string> = {
 
 type Anh = { base64: string; mimeType: string; uri: string };
 
-export function SoiUuDai({ hoSo }: { hoSo: HoSo }) {
+export function SoiUuDai({ hoSo, onMoOps }: { hoSo: HoSo; onMoOps?: () => void }) {
   const [chu, setChu] = useState('');
   const [anh, setAnh] = useState<Anh | null>(null);
   const [traLoi, setTraLoi] = useState('');
@@ -154,6 +155,8 @@ export function SoiUuDai({ hoSo }: { hoSo: HoSo }) {
           hoSo={hoSo}
           uuDai={daXacNhan}
           dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))}
+          nguon={doc.sourceText}
+          onMoOps={onMoOps}
           onSua={() => setDaXacNhan(null)}
         />
       )}
@@ -274,7 +277,21 @@ function O({ nhan, children }: { nhan: string; children: React.ReactNode }) {
 
 // ---------- Kết quả, giải thích, hành động ----------
 
-function KetQua({ hoSo, uuDai, dauHieu, onSua }: { hoSo: HoSo; uuDai: UuDai; dauHieu: DauHieu[]; onSua: () => void }) {
+function KetQua({
+  hoSo,
+  uuDai,
+  dauHieu,
+  nguon,
+  onMoOps,
+  onSua,
+}: {
+  hoSo: HoSo;
+  uuDai: UuDai;
+  dauHieu: DauHieu[];
+  nguon: string;
+  onMoOps?: () => void;
+  onSua: () => void;
+}) {
   const pt = useMemo(() => phan_tich(hoSo, uuDai), [hoSo, uuDai]);
   const v = pt.ketQua.verdict;
 
@@ -328,6 +345,7 @@ function KetQua({ hoSo, uuDai, dauHieu, onSua }: { hoSo: HoSo; uuDai: UuDai; dau
 
       <GiaiThich uuDai={uuDai} pt={pt} dauHieu={dauHieu} />
       <TheDongY hoSo={hoSo} uuDai={uuDai} pt={pt} />
+      <TheChiaSe nguon={nguon} dauHieu={dauHieu} laiNam={pt.laiNam} onMoOps={onMoOps} />
     </>
   );
 }

@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { BangCanhBao } from './src/components/BangCanhBao';
 import { ManDau } from './src/components/ManDau';
 import { QuanLyDuLieu } from './src/components/QuanLyDuLieu';
 import { SoiUuDai } from './src/components/SoiUuDai';
 import { TongQuan } from './src/components/TongQuan';
 import { TroChuyen } from './src/components/TroChuyen';
+import { useTrang } from './src/duong_dan';
 import { useHoSo } from './src/useHoSo';
 
 type Tab = 'soi' | 'chat' | 'tong_quan';
@@ -18,8 +20,20 @@ const TABS: { id: Tab; nhan: string }[] = [
 ];
 
 export default function App() {
+  const [trang, diToi] = useTrang();
   const [tab, setTab] = useState<Tab>('soi');
   const { trangThai, hoSo, soKhoan, loi, taiLai } = useHoSo();
+
+  if (trang === 'ops') {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <StatusBar style="dark" />
+          <BangCanhBao onVe={() => diToi('app')} />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   if (trangThai !== 'san_sang') {
     return (
@@ -29,7 +43,7 @@ export default function App() {
           {trangThai === 'dang_tai' ? (
             <ActivityIndicator style={styles.flex1} size="large" />
           ) : (
-            <ManDau onVao={taiLai} loiTai={trangThai === 'loi' ? loi : null} />
+            <ManDau onVao={taiLai} onMoOps={() => diToi('ops')} loiTai={trangThai === 'loi' ? loi : null} />
           )}
         </SafeAreaView>
       </SafeAreaProvider>
@@ -52,7 +66,7 @@ export default function App() {
         </View>
         {/* Giữ cả hai màn để không mất dữ liệu đang nhập khi đổi tab. */}
         <View style={[styles.flex1, tab !== 'soi' && styles.hidden]}>
-          <SoiUuDai hoSo={hoSo} />
+          <SoiUuDai hoSo={hoSo} onMoOps={() => diToi('ops')} />
         </View>
         <View style={[styles.flex1, tab !== 'chat' && styles.hidden]}>
           <TroChuyen hoSo={hoSo} onDaLuu={taiLai} />

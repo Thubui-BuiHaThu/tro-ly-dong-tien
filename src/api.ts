@@ -2,6 +2,7 @@
 import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai';
 import type { HoSo } from './tinh_toan';
 import type { KhoanCho } from './tro_ly';
+import type { BaoCaoMoi, TongHop } from './ops';
 import { lay_token } from './supabase';
 
 const API = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -68,3 +69,24 @@ export async function xac_nhan_khoan(items: KhoanCho[]) {
   const token = await lay_token();
   return post<{ ok: true }>('/api/confirm', { items }, { Authorization: `Bearer ${token}` });
 }
+
+// ---------- Chia sẻ ẩn danh và bảng cảnh báo /ops ----------
+
+export function chia_se_bao_cao(bc: { text: string; signals: string[]; est_yearly_rate: number | null; channel: string }) {
+  return lay_token().then((token) => post<{ ok: true; report: BaoCaoMoi }>('/api/scam-report', bc, { Authorization: `Bearer ${token}` }));
+}
+
+export async function ops_tong_hop(): Promise<TongHop> {
+  let res: Response;
+  try {
+    res = await fetch(`${API}/api/ops`, { cache: 'no-store' });
+  } catch {
+    throw new Error('Không kết nối được server. Bạn kiểm tra mạng rồi thử lại nhé.');
+  }
+  const data = (await res.json().catch(() => null)) as (TongHop & { error?: string }) | null;
+  if (!res.ok || !data) throw new Error(data?.error ?? `Server lỗi (${res.status}).`);
+  return data;
+}
+
+export const ops_reset = () => post<TongHop>('/api/ops', { action: 'reset_demo' });
+export const ops_ban_tin = () => post<{ lines: string[] }>('/api/ops', { action: 'summary' });
