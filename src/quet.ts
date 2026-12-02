@@ -1,0 +1,129 @@
+// API công khai /api/v1/scan: dựng kết quả từ phần AI đọc (giống api/offer) bằng đúng các hàm tính của app.
+import { NHAN_DAU_HIEU_OPS, NHAN_KIEU, NHAN_RUI_RO, cac_dau_hieu, phan_loai, ten_mien } from './ops';
+import { type DauHieu, type LoaiDauHieu, type UuDai, NHAN_DAU_HIEU, cac_ky_tra, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
+import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
+import { type HoSo, type Khoan, type No, NHAN_KET_LUAN, TAM_TRANG, lai_that } from './tinh_toan';
+
+export class LoiDauVao extends Error {}
+
+const soKhongAm = (x: unknown, max = 1e11) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max;
+const soNguyen = (x: unknown, min: number, max: number) => Number.isInteger(x) && (x as number) >= min && (x as number) <= max;
+
+/**
+ * Dòng tiền hàng tháng (tuỳ chọn) của người dùng, đơn vị đồng:
+ * { monthlyIncome, monthlyFixedCosts, monthlyLivingCosts, startingBalance?, debts?: [{ name?, monthlyPayment, monthsLeft }] }
+ */
+export function doc_dong_tien(raw: unknown): HoSo | null {
+  if (raw == null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new LoiDauVao('cashflow phải là một object.');
+  const c = raw as Record<string, unknown>;
+  for (const k of ['monthlyIncome', 'monthlyFixedCosts', 'monthlyLivingCosts'] as const) {
+    if (!soKhongAm(c[k])) throw new LoiDauVao(`cashflow.${k} phải là số không âm (đồng).`);
+  }
+  if (c.startingBalance != null && !(typeof c.startingBalance === 'number' && Number.isFinite(c.startingBalance) && Math.abs(c.startingBalance) <= 1e11)) {
+    throw new LoiDauVao('cashflow.startingBalance phải là số (đồng).');
+  }
+  const debtsRaw = c.debts == null ? [] : c.debts;
+  if (!Array.isArray(debtsRaw) || debtsRaw.length > 20) throw new LoiDauVao('cashflow.debts phải là mảng tối đa 20 khoản.');
+  const no: No[] = debtsRaw.map((d, i) => {
+    const x = (d ?? {}) as Record<string, unknown>;
+    if (!soKhongAm(x.monthlyPayment) || !soNguyen(x.monthsLeft, 1, 120)) {
+      throw new LoiDauVao(`cashflow.debts[${i}] cần monthlyPayment (đồng) và monthsLeft (1–120).`);
+    }
+    return { name: typeof x.name === 'string' && x.name.trim() ? x.name.trim().slice(0, 60) : `Khoản nợ ${i + 1}`, monthlyPayment: x.monthlyPayment as number, monthsLeft: x.monthsLeft as number };
+  });
+  const khoan: Khoan[] = [
+    { type: 'income', name: 'Thu nhập', amount: c.monthlyIncome as number },
+    { type: 'fixed', name: 'Chi cố định', amount: -(c.monthlyFixedCosts as number) },
+    { type: 'living', name: 'Sinh hoạt', amount: -(c.monthlyLivingCosts as number) },
+  ];
+  return { soDuDau: (c.startingBalance as number | undefined) ?? 0, khoan, no };
+}
+
+/** Phần AI đọc được, đúng kiểu api/offer trả ra (sau lam_sach_doc). */
+export type DaDoc = {
+  status: 'ok' | 'need_more_info';
+  question: string;
+  missing: string[];
+  offer: UuDai;
+  monthlyPaymentStated: number;
+  interestBasisRead: string;
+  redFlags: { kind: string; detail: string }[];
+  sourceText: string;
+};
+
+const tron = (x: number) => Math.round(x);
+
+/** Kết quả trả cho bên gọi API. Không trả lại nội dung gốc hay ảnh. */
+export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
+  const u = doc.offer;
+  const dauHieu: DauHieu[] = gop_dau_hieu(
+    doc.redFlags.filter((f): f is DauHieu => ['upfront_fee', 'asks_password_otp', 'strange_link', 'other'].includes(f.kind)),
+    soi_dau_hieu(doc.sourceText),
+  );
+  const duSo = doc.status === 'ok' && !kiem_tra_uu_dai(u);
+
+  let realCost = null;
+  let laiNam: number | null = null;
+  if (duSo) {
+    const cacKy = cac_ky_tra(u);
+    const tongTra = cacKy.reduce((s, p) => s + p, 0) + u.upfrontFee;
+    laiNam = lai_that(u.price - u.upfrontFee, cacKy).laiNam;
+    realCost = {
+      monthlyPayments: cacKy.map(tron),
+      totalPaid: tron(tongTra),
+      extraCost: tron(tongTra - u.price),
+      realYearlyRatePercent: Math.round(laiNam * 100),
+    };
+  }
+
+  const signals = cac_dau_hieu(dauHieu.map((d) => d.kind as LoaiDauHieu), laiNam);
+  const { kieu, diem, muc } = phan_loai(signals, laiNam);
+
+  let verdict = null;
+  if (hoSo && duSo) {
+    const pt = phan_tich(hoSo, u);
+    verdict = {
+      code: pt.ketQua.verdict,
+      label: NHAN_KET_LUAN[pt.ketQua.verdict],
+      balancesEnd: pt.ketQua.balances.map(tron),
+      negativeMonths: pt.ketQua.balances.flatMap((b, i) => (b < 0 ? [i + 1] : [])),
+      financialHealth: pt.tamTrang.map((t) => ({ month: t.month, level: TAM_TRANG[t.muc].nhan, index: Math.round(t.chiSo * 100) / 100 })),
+      alertMonths: thang_bao_dong(hoSo, pt).map((b) => b.thang),
+      waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, label: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
+    };
+  }
+
+  return {
+    status: doc.status,
+    question: doc.status === 'need_more_info' ? doc.question : null,
+    missing: doc.missing,
+    extracted: {
+      product: u.product,
+      price: u.price,
+      months: u.months,
+      interestRatePercentPerMonth: Math.round(u.interestRate * 10000) / 100,
+      interestBasis: doc.interestBasisRead,
+      monthlyFee: u.monthlyFee,
+      upfrontFee: u.upfrontFee,
+      promises: u.promises,
+    },
+    realCost,
+    redFlags: dauHieu.map((d) => ({ kind: d.kind, label: NHAN_DAU_HIEU[d.kind], detail: d.detail })),
+    domains: ten_mien(doc.sourceText),
+    risk: {
+      level: muc,
+      label: NHAN_RUI_RO[muc],
+      score: diem,
+      scamType: kieu,
+      scamTypeLabel: NHAN_KIEU[kieu],
+      signals: signals.map((s) => ({ code: s, label: NHAN_DAU_HIEU_OPS[s] })),
+    },
+    verdict,
+    notes: [
+      hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Nên / Cân nhắc / Chưa nên.',
+      doc.status === 'need_more_info' ? 'Thiếu số để tính lãi thật; hỏi lại người dùng phần trong "question".' : null,
+      GHI_CHU_CHI_SO,
+    ].filter(Boolean),
+  };
+}

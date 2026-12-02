@@ -8,6 +8,7 @@ import { ManDau } from './src/components/ManDau';
 import { QuanLyDuLieu } from './src/components/QuanLyDuLieu';
 import { SoiUuDai } from './src/components/SoiUuDai';
 import { TongQuan } from './src/components/TongQuan';
+import { TrangNhaPhatTrien } from './src/components/TrangNhaPhatTrien';
 import { TroChuyen } from './src/components/TroChuyen';
 import { useTrang } from './src/duong_dan';
 import { useHoSo } from './src/useHoSo';
@@ -24,12 +25,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('soi');
   const { trangThai, hoSo, soKhoan, loi, taiLai } = useHoSo();
 
-  if (trang === 'ops') {
+  if (trang === 'ops' || trang === 'developers') {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.safe}>
           <StatusBar style="dark" />
-          <BangCanhBao onVe={() => diToi('app')} />
+          {trang === 'ops' ? <BangCanhBao onVe={() => diToi('app')} /> : <TrangNhaPhatTrien onVe={() => diToi('app')} />}
         </SafeAreaView>
       </SafeAreaProvider>
     );
@@ -43,7 +44,7 @@ export default function App() {
           {trangThai === 'dang_tai' ? (
             <ActivityIndicator style={styles.flex1} size="large" />
           ) : (
-            <ManDau onVao={taiLai} onMoOps={() => diToi('ops')} loiTai={trangThai === 'loi' ? loi : null} />
+            <ManDau onVao={taiLai} onMoOps={() => diToi('ops')} onMoDev={() => diToi('developers')} loiTai={trangThai === 'loi' ? loi : null} />
           )}
         </SafeAreaView>
       </SafeAreaProvider>
