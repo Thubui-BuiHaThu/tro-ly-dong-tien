@@ -126,7 +126,7 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
                 'Kiểu tăng nhanh nhất',
                 th.tangNhanh ? `${th.tangNhanh.nhan} (${th.tangNhanh.tuanTruoc} → ${th.tangNhanh.tuanNay}, ${chenh(th.tangNhanh.chenh)})` : 'Không kiểu nào tăng',
               ]}
-              rong={[2, 3]}
+              rong={[2, 1]}
               dam
             />
           </Bang>
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   btn: { flex: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   btnPhu: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#d1d5db' },
   btnPhuText: { color: '#374151', fontWeight: '600', textAlign: 'center' },
-  btnChinh: { backgroundColor: '#2563eb', flex: 0 },
+  btnChinh: { backgroundColor: '#2563eb', flex: 0, flexBasis: 'auto', paddingVertical: 12 },
   btnChinhText: { color: '#fff', fontWeight: '700' },
   tat: { opacity: 0.5 },
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 12 },
