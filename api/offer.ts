@@ -5,6 +5,8 @@
 //     → AI giải thích ngắn bằng tiếng Việt, CHỈ dùng các con số code đã tính trong facts.
 // Gemini API key chỉ nằm ở biến môi trường server.
 
+import { LoiAI, loi_tieng_viet, phan_hoi_loi } from '../src/loi_gemini';
+
 const MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const MAX_IMAGE_BASE64 = 4_000_000; // Vercel giới hạn body 4,5 MB
@@ -14,31 +16,6 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'ima
 // ---------- Gọi Gemini ----------
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mime_type: string };
-
-export class LoiAI extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** Đổi lỗi Gemini ra câu tiếng Việt rõ ràng cho người dùng. */
-export function loi_tieng_viet(httpStatus: number, code: string | undefined): LoiAI {
-  if (httpStatus === 429 || code === 'quota_exceeded' || code === 'rate_limit_exceeded' || code === 'too_many_requests') {
-    return new LoiAI('Trợ lý AI đang hết lượt dùng. Bạn chờ khoảng 1 phút rồi thử lại nhé.', 429);
-  }
-  if (httpStatus === 402 || httpStatus === 403 || code === 'permission_denied' || code === 'payment_required') {
-    return new LoiAI('Trợ lý AI tạm thời không dùng được (tài khoản AI của đội chưa được cấp quyền). Bạn thử lại sau nhé.', 503);
-  }
-  if (httpStatus === 401 || code === 'authentication') {
-    return new LoiAI('Server chưa cấu hình đúng khóa AI.', 500);
-  }
-  if (code && ['safety', 'prohibited_content', 'content_blocked', 'recitation'].includes(code)) {
-    return new LoiAI('AI từ chối xử lý nội dung này. Bạn thử ảnh hoặc đoạn chữ khác nhé.', 422);
-  }
-  return new LoiAI('Trợ lý AI đang trục trặc. Bạn thử lại sau ít phút nhé.', 502);
-}
 
 async function goi_gemini(system: string, input: Part[], schema: object): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY;
@@ -69,7 +46,7 @@ async function goi_gemini(system: string, input: Part[], schema: object): Promis
 
   if (!res.ok || body?.error) {
     console.error('Gemini error', res.status, body?.error?.code, body?.error?.message);
-    throw loi_tieng_viet(res.status, body?.error?.code);
+    throw loi_tieng_viet(res.status, body?.error?.code, body?.error?.message);
   }
   if (body?.status && body.status !== 'completed') {
     console.error('Gemini status', body.status);
@@ -276,7 +253,7 @@ export async function POST(request: Request): Promise<Response> {
     if (body.step === 'explain') return Response.json(await giai_thich(body));
     return Response.json(await doc_uu_dai(body));
   } catch (e) {
-    if (e instanceof LoiAI) return Response.json({ error: e.message }, { status: e.status });
+    if (e instanceof LoiAI) return phan_hoi_loi(e);
     console.error(e);
     return Response.json({ error: 'Có lỗi ở server. Bạn thử lại nhé.' }, { status: 500 });
   }

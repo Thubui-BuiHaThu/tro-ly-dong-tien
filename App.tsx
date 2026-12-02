@@ -1,8 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { ManDau } from './src/components/ManDau';
+import { QuanLyDuLieu } from './src/components/QuanLyDuLieu';
 import { SoiUuDai } from './src/components/SoiUuDai';
 import { TongQuan } from './src/components/TongQuan';
 import { TroChuyen } from './src/components/TroChuyen';
@@ -17,7 +19,22 @@ const TABS: { id: Tab; nhan: string }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('soi');
-  const { hoSo, soKhoanDaLuu, taiLai } = useHoSo();
+  const { trangThai, hoSo, soKhoan, loi, taiLai } = useHoSo();
+
+  if (trangThai !== 'san_sang') {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <StatusBar style="dark" />
+          {trangThai === 'dang_tai' ? (
+            <ActivityIndicator style={styles.flex1} size="large" />
+          ) : (
+            <ManDau onVao={taiLai} loiTai={trangThai === 'loi' ? loi : null} />
+          )}
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>
@@ -41,7 +58,15 @@ export default function App() {
           <TroChuyen hoSo={hoSo} onDaLuu={taiLai} />
         </View>
         <View style={[styles.flex1, tab !== 'tong_quan' && styles.hidden]}>
-          <TongQuan hoSo={hoSo} ten={soKhoanDaLuu ? `Linh + ${soKhoanDaLuu} khoản bạn lưu` : 'Linh'} />
+          <TongQuan hoSo={hoSo} ten={`bạn (${soKhoan} khoản)`}>
+            <QuanLyDuLieu
+              onDaReset={taiLai}
+              onDaXoa={() => {
+                setTab('soi');
+                taiLai();
+              }}
+            />
+          </TongQuan>
         </View>
       </SafeAreaView>
     </SafeAreaProvider>

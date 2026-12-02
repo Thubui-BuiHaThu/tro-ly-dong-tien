@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatSo, formatSoTien, formatVND } from '../format';
@@ -6,7 +7,7 @@ import { type HoSo, type MucTamTrang, TAM_TRANG, du_bao, tam_trang } from '../ti
 const RED = '#c0392b';
 const MUC_THEO_THU_TU: MucTamTrang[] = ['comfortable', 'ok', 'tight', 'alert'];
 
-export function TongQuan({ hoSo, ten }: { hoSo: HoSo; ten: string }) {
+export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; children?: ReactNode }) {
   const duBao = du_bao(hoSo);
   const tamTrang = tam_trang(hoSo);
 
@@ -99,6 +100,7 @@ export function TongQuan({ hoSo, ten }: { hoSo: HoSo; ten: string }) {
           Các ngưỡng là giả định của đội. Nhân vật và số liệu là giả định; app không giữ tiền thật.
         </Text>
       </View>
+      {children}
     </ScrollView>
   );
 }

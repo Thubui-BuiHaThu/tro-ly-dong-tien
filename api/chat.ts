@@ -3,6 +3,7 @@
 //   → { reply, history, pendingItems, proposedAction, simulation }
 // Gemini chọn công cụ; code trong src/ tính mọi con số. luu_khoan / tao_ke_hoach / tao_nhac_no chỉ trả đề xuất:
 // app hiện thẻ, người dùng bấm xác nhận thì mới gọi api/confirm hoặc api/actions-approve để lưu.
+import { LoiAI, loi_tieng_viet, phan_hoi_loi } from '../src/loi_gemini';
 import { CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly';
 
 const MODEL = 'gemini-3.5-flash-lite';
@@ -29,27 +30,6 @@ Tháng được đánh số T1 (tháng này) đến T6.`;
 
 type Buoc = Record<string, unknown> & { type?: string };
 
-class LoiAI extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function loi_gemini(httpStatus: number, code: string | undefined): LoiAI {
-  if (httpStatus === 429 || ['quota_exceeded', 'rate_limit_exceeded', 'too_many_requests'].includes(code ?? '')) {
-    return new LoiAI('Trợ lý AI đang hết lượt dùng. Bạn chờ khoảng 1 phút rồi thử lại nhé.', 429);
-  }
-  if (httpStatus === 402 || httpStatus === 403) {
-    return new LoiAI('Trợ lý AI tạm thời không dùng được. Bạn thử lại sau nhé.', 503);
-  }
-  if (['safety', 'prohibited_content', 'content_blocked'].includes(code ?? '')) {
-    return new LoiAI('AI từ chối xử lý tin nhắn này. Bạn diễn đạt lại nhé.', 422);
-  }
-  return new LoiAI('Trợ lý AI đang trục trặc. Bạn thử lại sau ít phút nhé.', 502);
-}
-
 async function goi(input: Buoc[]): Promise<{ status?: string; steps: Buoc[] }> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new LoiAI('Server chưa có GEMINI_API_KEY.', 500);
@@ -67,7 +47,7 @@ async function goi(input: Buoc[]): Promise<{ status?: string; steps: Buoc[] }> {
   const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string }; status?: string; steps?: Buoc[] } | null;
   if (!res.ok || body?.error) {
     console.error('Gemini error', res.status, body?.error?.code, body?.error?.message);
-    throw loi_gemini(res.status, body?.error?.code);
+    throw loi_tieng_viet(res.status, body?.error?.code, body?.error?.message, 'tin nhắn này');
   }
   return { status: body?.status, steps: body?.steps ?? [] };
 }
@@ -169,7 +149,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     return Response.json({ error: 'Trợ lý xử lý lâu quá. Bạn hỏi ngắn gọn hơn nhé.' }, { status: 502 });
   } catch (e) {
-    if (e instanceof LoiAI) return Response.json({ error: e.message }, { status: e.status });
+    if (e instanceof LoiAI) return phan_hoi_loi(e);
     console.error(e);
     return Response.json({ error: 'Có lỗi ở server. Bạn thử lại nhé.' }, { status: 500 });
   }

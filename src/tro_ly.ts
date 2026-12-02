@@ -442,3 +442,24 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
   }
   throw new LoiCongCu(`Không có công cụ ${ten}`);
 }
+
+export const HO_SO_TRONG: HoSo = { soDuDau: 0, khoan: [], no: [] };
+
+/** Đổi hồ sơ (ví dụ dữ liệu mẫu của Linh) ra các dòng để nạp vào bảng cashflows và debts. */
+export function dong_tu_ho_so(hoSo: HoSo) {
+  return {
+    cashflows: hoSo.khoan.map((k) => ({
+      type: k.type,
+      name: k.name,
+      amount: k.amount,
+      start_month: k.startMonth ?? 1,
+      end_month: k.endMonth ?? null,
+    })),
+    debts: hoSo.no.map((n) => ({
+      name: n.name,
+      monthly_payment: n.monthlyPayment,
+      months_left: n.monthsLeft,
+      due_day: n.dueDay ?? null,
+    })),
+  };
+}
