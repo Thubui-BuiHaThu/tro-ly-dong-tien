@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop, dung_ma_admin, giay_cho_ban_tin } from '../src/ops';
+import { an_danh, doan_kenh, du_lieu_minh_hoa, phan_loai, so_la, so_lieu_ban_tin, tao_bao_cao, ten_mien, thieu_dau, tong_hop, dung_ma_admin, giay_cho_ban_tin, dem_bao_dong } from '../src/ops';
 
 const TIN =
   'Chúc mừng! Hồ sơ vay 20tr của bạn đã duyệt. Chuyển trước phí bảo hiểm 1.500.000đ vào STK 0123456789 - NGUYEN VAN AN để giải ngân. ' +
@@ -126,5 +126,13 @@ describe('Quyền admin và giới hạn bản tin', () => {
     assert.equal(giay_cho_ban_tin('2026-12-02T09:57:00Z', now), 420);
     assert.equal(giay_cho_ban_tin('2026-12-02T09:50:00Z', now), 0);
     assert.equal(giay_cho_ban_tin(null, now), 0);
+  });
+});
+
+describe('Đếm người rơi vào Báo động', () => {
+  it('Đếm người khác nhau theo mã băm, tách 7 ngày qua và 7 ngày trước', () => {
+    const now = new Date('2026-12-02T10:00:00Z');
+    const r = (ngay: number, nguoi: string) => ({ created_at: new Date(now.getTime() - ngay * 86_400_000).toISOString(), nguoi });
+    assert.deepEqual(dem_bao_dong([r(0.1, 'a'), r(1, 'a'), r(2, 'b'), r(8, 'a'), r(9, 'c'), r(20, 'd')], now), { nguoi7: 2, luot7: 3, nguoiTruoc: 2 });
   });
 });

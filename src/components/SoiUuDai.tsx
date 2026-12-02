@@ -1,8 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { type KetQuaDoc, doc_uu_dai, dong_y, giai_thich } from '../api';
+import { type KetQuaDoc, doc_uu_dai, dong_y, ghi_bao_dong, giai_thich } from '../api';
 import { formatSo, formatSoTien, formatVND } from '../format';
 import {
   type CachTinhLai,
@@ -18,6 +18,7 @@ import {
   soi_dau_hieu,
 } from '../soi_uu_dai';
 import { type HoSo, type KetLuan, NHAN_KET_LUAN, TAM_TRANG } from '../tinh_toan';
+import { GHI_CHU_CHI_SO, cau_bao_dong, thang_bao_dong } from '../suc_khoe';
 import { cac_thang_xau } from '../tro_ly';
 import { TheChiaSe } from './TheChiaSe';
 
@@ -294,9 +295,32 @@ function KetQua({
 }) {
   const pt = useMemo(() => phan_tich(hoSo, uuDai), [hoSo, uuDai]);
   const v = pt.ketQua.verdict;
+  const baoDong = useMemo(() => thang_bao_dong(hoSo, pt), [hoSo, pt]);
+
+  // Đếm ẩn danh cho trang /ops: mỗi ưu đãi đã xác nhận chỉ ghi một lần; lỗi mạng thì bỏ qua.
+  const daGhi = useRef<string | null>(null);
+  useEffect(() => {
+    const khoa = JSON.stringify(uuDai);
+    if (baoDong.length === 0 || daGhi.current === khoa) return;
+    daGhi.current = khoa;
+    ghi_bao_dong(baoDong.length, baoDong[0].thang).catch(() => {});
+  }, [baoDong, uuDai]);
 
   return (
     <>
+      {baoDong.length > 0 && (
+        <View style={[styles.card, styles.baoDong]}>
+          <Text style={styles.baoDongTitle}>
+            ⛈️ Sức khỏe tài chính xuống mức Báo động ở {baoDong.map((b) => `T${b.thang}`).join(', ')} nếu mua theo ưu đãi này
+          </Text>
+          {baoDong.map((b) => (
+            <Text key={b.thang} style={styles.baoDongText}>
+              • {cau_bao_dong(b, uuDai.product)}
+            </Text>
+          ))}
+          <Text style={styles.muted}>{GHI_CHU_CHI_SO}</Text>
+        </View>
+      )}
       {dauHieu.length > 0 && (
         <View style={[styles.card, styles.canhBao]}>
           <Text style={styles.canhBaoTitle}>⚠️ Dấu hiệu lừa đảo cần chú ý</Text>
@@ -326,7 +350,7 @@ function KetQua({
         <View style={[styles.tr, styles.thead]}>
           <Text style={[styles.th, styles.colThang]}>Tháng</Text>
           <Text style={[styles.th, styles.colTien]}>Còn lại cuối tháng (đ)</Text>
-          <Text style={[styles.th, styles.colMood]}>Tâm trạng</Text>
+          <Text style={[styles.th, styles.colMood]}>Sức khỏe tài chính</Text>
         </View>
         {pt.ketQua.balances.map((b, i) => {
           const tt = pt.tamTrang[i];
@@ -530,6 +554,9 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
 }
 
 const styles = StyleSheet.create({
+  baoDong: { backgroundColor: '#fdecea', borderWidth: 1, borderColor: '#f5b7b1' },
+  baoDongTitle: { fontSize: 15, fontWeight: '700', color: '#922b21', marginBottom: 6 },
+  baoDongText: { fontSize: 14, color: '#5b1a14', lineHeight: 20, marginBottom: 4 },
   flex1: { flex: 1 },
   page: { padding: 16, paddingBottom: 40 },
   subtitle: { color: '#6b7280', fontSize: 14, marginBottom: 14, lineHeight: 20 },

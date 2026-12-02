@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 
 import { ops_ban_tin, ops_reset, ops_tong_hop } from '../api';
 import type { BanTin, TongHop } from '../ops';
+import { GHI_CHU_CHI_SO } from '../suc_khoe';
 
 const RED = '#c0392b';
 const MAU_RUI_RO: Record<string, string> = { Cao: RED, 'Trung bình': '#b7791f', Thấp: '#1a7f4b' };
@@ -146,6 +147,19 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
               rong={[2, 1]}
               dam
             />
+            <Hang
+              o={[
+                'Người dùng rơi vào mức Báo động sau khi soi ưu đãi (7 ngày qua)',
+                th.baoDong
+                  ? `${th.baoDong.nguoi7} người · ${th.baoDong.luot7} lượt soi (7 ngày trước: ${th.baoDong.nguoiTruoc} người)`
+                  : 'Chưa có số liệu',
+              ]}
+              rong={[2, 1]}
+            />
+            <Text style={styles.nho}>
+              Dòng trên là số thật (không có dữ liệu minh họa), đếm ẩn danh: không lưu tài khoản, chỉ lưu mã băm để đếm số người khác nhau.
+              Sức khỏe tài chính là {GHI_CHU_CHI_SO.charAt(0).toLowerCase() + GHI_CHU_CHI_SO.slice(1)}
+            </Text>
           </Bang>
 
           <Bang tieuDe="Theo kiểu lừa đảo" cot={['Kiểu', '7 ngày qua', 'Trước đó', 'Chênh']} rong={[3, 1, 1, 1]}>

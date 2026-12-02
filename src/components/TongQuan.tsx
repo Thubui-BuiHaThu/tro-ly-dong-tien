@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { TheSucKhoe } from './TheSucKhoe';
 import { formatSo, formatSoTien, formatVND } from '../format';
+import { GHI_CHU_CHI_SO } from '../suc_khoe';
 import { type HoSo, type MucTamTrang, TAM_TRANG, du_bao, tam_trang } from '../tinh_toan';
 
 const RED = '#c0392b';
@@ -17,13 +19,15 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
         Tổng quan 6 tháng tới của {ten} · số dư đầu kỳ {formatVND(hoSo.soDuDau)}
       </Text>
 
+      <TheSucKhoe hoSo={hoSo} />
+
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Tiền còn lại và tâm trạng</Text>
+        <Text style={styles.sectionTitle}>Tiền còn lại và sức khỏe tài chính</Text>
         <View style={[styles.tr, styles.thead]}>
           <Text style={[styles.th, styles.colThang]}>Tháng</Text>
           <Text style={[styles.th, styles.colTien]}>Còn lại cuối tháng (đ)</Text>
           <Text style={[styles.th, styles.colTien]}>Phù hợp mỗi ngày (đ)</Text>
-          <Text style={[styles.th, styles.colMood]}>Tâm trạng</Text>
+          <Text style={[styles.th, styles.colMood]}>Sức khỏe</Text>
         </View>
         {duBao.map((t, i) => {
           const tt = tamTrang[i];
@@ -74,7 +78,7 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Cách đọc tâm trạng</Text>
+        <Text style={styles.sectionTitle}>Cách đọc sức khỏe tài chính</Text>
         <Text style={styles.note}>
           Mức sống phù hợp mỗi ngày = (thu − chi cố định − trả nợ) ÷ 30. Chỉ số = mức phù hợp ÷
           mức sinh hoạt đang định tiêu.
@@ -97,7 +101,7 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
           })}
         </View>
         <Text style={styles.footnote}>
-          Các ngưỡng là giả định của đội. Nhân vật và số liệu là giả định; app không giữ tiền thật.
+          {GHI_CHU_CHI_SO} Các ngưỡng là giả định của đội. Nhân vật và số liệu là giả định; app không giữ tiền thật.
         </Text>
       </View>
       {children}

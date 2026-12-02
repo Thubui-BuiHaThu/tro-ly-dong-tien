@@ -93,3 +93,25 @@ export async function ops_tong_hop(admin?: string): Promise<DuLieuOps> {
 
 export const ops_reset = (admin: string) => post<TongHop>('/api/ops', { action: 'reset_demo', admin });
 export const ops_ban_tin = () => post<BanTin>('/api/ops', { action: 'summary' });
+
+// ---------- Sức khỏe tài chính ----------
+
+/** Ghi ẩn danh một lượt rơi vào mức Báo động sau khi soi ưu đãi (server chỉ lưu mã băm, không lưu user id). */
+export async function ghi_bao_dong(soThang: number, thangDau: number) {
+  const token = await lay_token();
+  return post<{ ok: true }>('/api/canh-bao', { soThang, thangDau }, { Authorization: `Bearer ${token}` });
+}
+
+const daHoiSucKhoe = new Map<string, Promise<{ action: string; nguon: 'ai' | 'code' }>>();
+
+/** Một việc nên làm cho thẻ sức khỏe tài chính; nhớ theo hồ sơ để không gọi AI lại khi đổi tab. */
+export function viec_nen_lam(hoSo: HoSo) {
+  const khoa = JSON.stringify(hoSo);
+  let p = daHoiSucKhoe.get(khoa);
+  if (!p) {
+    p = post<{ action: string; nguon: 'ai' | 'code' }>('/api/suc-khoe', { hoSo });
+    p.catch(() => daHoiSucKhoe.delete(khoa));
+    daHoiSucKhoe.set(khoa, p);
+  }
+  return p;
+}

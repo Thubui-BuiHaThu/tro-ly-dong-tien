@@ -179,14 +179,14 @@ export const CONG_CU = [
   {
     type: 'function',
     name: 'tam_trang',
-    description: 'Tính mức sống phù hợp mỗi ngày, chỉ số và tâm trạng tài chính (Thoải mái / Ổn / Căng / Báo động) từng tháng.',
+    description: 'Tính mức sống phù hợp mỗi ngày, chỉ số và sức khỏe tài chính (Thoải mái / Ổn / Căng / Báo động) từng tháng.',
     parameters: { type: 'object', properties: {}, required: [] },
   },
   {
     type: 'function',
     name: 'mo_phong_mua',
     description:
-      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, tâm trạng và kết luận Nên / Cân nhắc / Chưa nên. ' +
+      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Nên / Cân nhắc / Chưa nên. ' +
       'cach: mua_ngay (tiền mặt tháng 1), tra_gop (trả góp), cho_mua (để dành rồi mua tiền mặt cuối thang_mua). ' +
       'Trả góp có lãi: cach_tinh_lai = goc_ban_dau hoặc du_no_giam_dan CHỈ KHI người dùng đã nói rõ; chưa nói thì để chua_ro.',
     parameters: {

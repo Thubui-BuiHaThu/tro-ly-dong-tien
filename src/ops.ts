@@ -181,6 +181,8 @@ export type TongHop = {
     minh_hoa: boolean;
   }[];
   tenMien: { mien: string; tuanNay: number; tuanTruoc: number }[];
+  /** Người dùng rơi vào mức Báo động sau khi soi ưu đãi (số thật, đếm ẩn danh). null nếu chưa đọc được. */
+  baoDong?: DemBaoDong | null;
 };
 
 /** Số báo cáo 7 ngày qua so với 7 ngày trước, theo kiểu, kênh, tên miền; mẫu tiêu biểu xếp theo rủi ro. */
@@ -261,6 +263,7 @@ export function so_lieu_ban_tin(th: TongHop) {
     byChannelLast7: th.theoKenh.map(({ nhan, tuanNay }) => ({ channel: nhan, count: tuanNay })),
     topDomains: th.tenMien.slice(0, 5).map(({ mien, tuanNay, tuanTruoc }) => ({ domain: mien, last7: tuanNay, prev7: tuanTruoc })),
     highRiskSamplesLast7: th.mauTieuBieu.filter((m) => m.rui_ro === 'Cao').length,
+    usersHitFinancialHealthAlertAfterOfferCheckLast7: th.baoDong?.nguoi7 ?? null,
     demoReports: th.soMinhHoa,
     realReports: th.soThat,
   };
@@ -361,3 +364,18 @@ export function giay_cho_ban_tin(taoLuc: string | null, now: Date, phut = PHUT_G
 }
 
 export type BanTin = { lines: string[]; taoLuc: string; moi: boolean; taoMoiSauGiay: number };
+
+// ---------- Người dùng rơi vào mức Báo động sau khi soi ưu đãi ----------
+
+export type DemBaoDong = { nguoi7: number; luot7: number; nguoiTruoc: number };
+
+/** Số người khác nhau (theo mã băm) và số lượt soi rơi vào Báo động: 7 ngày qua và 7 ngày trước đó. */
+export function dem_bao_dong(rows: { created_at: string; nguoi: string }[], now: Date): DemBaoDong {
+  const t = now.getTime();
+  const nay = rows.filter((r) => t - new Date(r.created_at).getTime() < 7 * NGAY && t >= new Date(r.created_at).getTime());
+  const truoc = rows.filter((r) => {
+    const tuoi = t - new Date(r.created_at).getTime();
+    return tuoi >= 7 * NGAY && tuoi < 14 * NGAY;
+  });
+  return { nguoi7: new Set(nay.map((r) => r.nguoi)).size, luot7: nay.length, nguoiTruoc: new Set(truoc.map((r) => r.nguoi)).size };
+}

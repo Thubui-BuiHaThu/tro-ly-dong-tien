@@ -29,7 +29,7 @@ export function ManDau({ onVao, onMoOps, loiTai }: { onVao: () => void; onMoOps:
 
       <View style={styles.card}>
         <Text style={styles.y}>• Dán quảng cáo hoặc chụp ảnh: app tính lãi thật theo năm và tìm dấu hiệu lừa đảo.</Text>
-        <Text style={styles.y}>• Hỏi “mua … được không?”: app mô phỏng số dư và tâm trạng tài chính từng tháng.</Text>
+        <Text style={styles.y}>• Hỏi “mua … được không?”: app mô phỏng số dư và sức khỏe tài chính từng tháng.</Text>
         <Text style={styles.y}>• Bắt đầu với dữ liệu mẫu của Linh (24 tuổi, lương 10 triệu); thêm khoản của bạn ở tab Trò chuyện, bấm Reset demo để về lại dữ liệu mẫu.</Text>
       </View>
 
@@ -38,7 +38,7 @@ export function ManDau({ onVao, onMoOps, loiTai }: { onVao: () => void; onMoOps:
         <Text style={styles.dongYText}>
           Tôi đồng ý cho MeMe FinGuard xử lý dữ liệu tôi nhập (khoản thu chi, nợ, ảnh và chữ quảng cáo): lưu trên Supabase theo một
           phiên ẩn danh, và gửi nội dung tôi hỏi tới Google Gemini để phân tích. Không cần tên, email hay số điện thoại. Tôi có thể xóa
-          toàn bộ dữ liệu bất cứ lúc nào bằng nút “Xóa dữ liệu của tôi”.
+          toàn bộ dữ liệu bất cứ lúc nào bằng nút “Xóa dữ liệu của tôi”. Khi một ưu đãi làm sức khỏe tài chính xuống mức Báo động, app đếm ẩn danh lượt đó cho đội vận hành (không lưu tài khoản).
         </Text>
       </Pressable>
       <Text style={styles.canhBao}>Đừng nhập mật khẩu, mã OTP hay số tài khoản ngân hàng.</Text>

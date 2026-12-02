@@ -4,11 +4,12 @@
 // POST /api/ops { action: "summary" }              → bản tin 5 dòng; tạo mới bằng Gemini tối đa mỗi 10 phút,
 //                                                    trong 10 phút đó trả bản đã lưu kèm giờ tạo
 // Không trả user id, ảnh hay nội dung chưa ẩn; app không đọc thẳng bảng scam_reports.
-import { ban_tin_gan_nhat, dem_minh_hoa, doc_bao_cao, luu_ban_tin, them_bao_cao, xoa_minh_hoa } from '../src/kho_ops';
+import { ban_tin_gan_nhat, dem_minh_hoa, doc_bao_cao, doc_bao_dong, luu_ban_tin, them_bao_cao, xoa_minh_hoa } from '../src/kho_ops';
 import { LoiAI, goi_gemini, phan_hoi_loi } from '../src/loi_gemini';
 import {
   type BanTin,
   type TongHop,
+  dem_bao_dong,
   du_lieu_minh_hoa,
   dung_ma_admin,
   giay_cho_ban_tin,
@@ -24,7 +25,9 @@ const KHONG_CACHE = { 'Cache-Control': 'no-store' };
 async function tong_hop_moi(): Promise<TongHop> {
   const now = new Date();
   if ((await dem_minh_hoa()) === 0) await them_bao_cao(du_lieu_minh_hoa(now));
-  return tong_hop(await doc_bao_cao(new Date(now.getTime() - 14 * NGAY)), now);
+  const tu = new Date(now.getTime() - 14 * NGAY);
+  const [bc, bd] = await Promise.all([doc_bao_cao(tu), doc_bao_dong(tu).catch(() => null)]);
+  return { ...tong_hop(bc, now), baoDong: bd ? dem_bao_dong(bd, now) : null };
 }
 
 const SYSTEM_BAN_TIN = `Bạn viết bản tin ngắn cho đội vận hành chống gian lận của một app tài chính cá nhân ở Việt Nam.

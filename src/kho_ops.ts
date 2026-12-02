@@ -65,3 +65,31 @@ export async function luu_ban_tin(lines: string[], facts: unknown): Promise<stri
   })) as { created_at: string }[];
   return rows[0].created_at;
 }
+
+/** Ai đang gọi (id trong phiên). Chỉ dùng để băm, không lưu. */
+export async function id_phien(token: string): Promise<string | null> {
+  const { url, pub } = cau_hinh();
+  const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: pub, Authorization: `Bearer ${token}` } });
+  if (!res.ok) return null;
+  const u = (await res.json().catch(() => null)) as { id?: string } | null;
+  return u?.id ?? null;
+}
+
+/** HMAC-SHA256(user_id) bằng khóa bí mật của server: đếm được số người khác nhau mà không lưu user_id. */
+export async function bam_nguoi(id: string): Promise<string> {
+  const { secret } = cau_hinh();
+  const enc = new TextEncoder();
+  const khoa = await crypto.subtle.importKey('raw', enc.encode(`health-alerts:${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', khoa, enc.encode(id)));
+  return [...sig.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function them_bao_dong(row: { nguoi: string; so_thang: number; thang_dau: number }): Promise<void> {
+  await rest('health_alerts', { method: 'POST', body: JSON.stringify(row), headers: { Prefer: 'return=minimal' } });
+}
+
+export async function doc_bao_dong(tu: Date): Promise<{ created_at: string; nguoi: string }[]> {
+  return (await rest(
+    `health_alerts?select=created_at,nguoi&created_at=gte.${encodeURIComponent(tu.toISOString())}&order=created_at.desc&limit=10000`,
+  )) as { created_at: string; nguoi: string }[];
+}
