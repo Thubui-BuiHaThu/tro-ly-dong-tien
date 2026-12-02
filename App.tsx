@@ -5,16 +5,19 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { SoiUuDai } from './src/components/SoiUuDai';
 import { TongQuan } from './src/components/TongQuan';
-import { HO_SO_LINH } from './src/linh';
+import { TroChuyen } from './src/components/TroChuyen';
+import { useHoSo } from './src/useHoSo';
 
-type Tab = 'soi' | 'tong_quan';
+type Tab = 'soi' | 'chat' | 'tong_quan';
 const TABS: { id: Tab; nhan: string }[] = [
   { id: 'soi', nhan: 'Soi ưu đãi' },
+  { id: 'chat', nhan: 'Trò chuyện' },
   { id: 'tong_quan', nhan: 'Tổng quan' },
 ];
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('soi');
+  const { hoSo, soKhoanDaLuu, taiLai } = useHoSo();
 
   return (
     <SafeAreaProvider>
@@ -32,10 +35,13 @@ export default function App() {
         </View>
         {/* Giữ cả hai màn để không mất dữ liệu đang nhập khi đổi tab. */}
         <View style={[styles.flex1, tab !== 'soi' && styles.hidden]}>
-          <SoiUuDai hoSo={HO_SO_LINH} />
+          <SoiUuDai hoSo={hoSo} />
+        </View>
+        <View style={[styles.flex1, tab !== 'chat' && styles.hidden]}>
+          <TroChuyen hoSo={hoSo} onDaLuu={taiLai} />
         </View>
         <View style={[styles.flex1, tab !== 'tong_quan' && styles.hidden]}>
-          <TongQuan hoSo={HO_SO_LINH} ten="Linh" />
+          <TongQuan hoSo={hoSo} ten={soKhoanDaLuu ? `Linh + ${soKhoanDaLuu} khoản bạn lưu` : 'Linh'} />
         </View>
       </SafeAreaView>
     </SafeAreaProvider>

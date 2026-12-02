@@ -1,0 +1,444 @@
+// Trợ lý chat: các công cụ AI được gọi (theo plan-moi, không có doi_ke_hoach) và code chạy chúng.
+// AI chỉ chọn công cụ và điền tham số; mọi con số đều do code ở đây tính.
+// Công cụ "cần duyệt" (luu_khoan, tao_ke_hoach, tao_nhac_no) KHÔNG lưu gì: chỉ trả đề xuất để app hiện thẻ.
+import {
+  type HanhDong,
+  type UuDai,
+  NHAN_DAU_HIEU,
+  ke_hoach_de_danh,
+  kiem_tra_uu_dai,
+  nhac_no,
+  phan_tich,
+  soi_dau_hieu,
+  thang_cho_mua,
+} from './soi_uu_dai.ts';
+import {
+  type HoSo,
+  type Khoan,
+  type No,
+  type PhuongAnMua,
+  NHAN_KET_LUAN,
+  TAM_TRANG,
+  du_bao,
+  mo_phong_mua,
+  tam_trang,
+} from './tinh_toan.ts';
+
+// ---------- Khoản chờ người dùng xác nhận ----------
+
+export type LoaiKhoanCho = 'income' | 'fixed' | 'living' | 'one_off' | 'debt';
+
+export type KhoanCho = {
+  loai: LoaiKhoanCho;
+  ten: string;
+  /** Số dương: thu thì là tiền vào, còn lại là tiền ra mỗi tháng (one_off: một lần). */
+  so_tien: number;
+  /** Số tháng (nợ: số kỳ còn lại, bắt buộc). null = không có hạn. */
+  so_thang: number | null;
+  thang_bat_dau: number;
+  ngay_den_han: number | null;
+};
+
+export const NHAN_LOAI: Record<LoaiKhoanCho, string> = {
+  income: 'Thu nhập',
+  fixed: 'Chi cố định',
+  living: 'Sinh hoạt',
+  one_off: 'Chi một lần',
+  debt: 'Nợ trả góp',
+};
+
+export class LoiCongCu extends Error {}
+
+const soDuong = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x > 0;
+const soNguyen = (x: unknown, min: number, max: number) => Number.isInteger(x) && (x as number) >= min && (x as number) <= max;
+
+/** Kiểm tra một khoản AI trích ra; thiếu số tiền hoặc số kỳ của nợ thì báo để AI hỏi lại. */
+export function kiem_tra_khoan(raw: unknown): KhoanCho {
+  const k = (raw ?? {}) as Record<string, unknown>;
+  const loai = k.loai as LoaiKhoanCho;
+  if (!(loai in NHAN_LOAI)) throw new LoiCongCu('loai không hợp lệ');
+  const ten = typeof k.ten === 'string' ? k.ten.trim().slice(0, 80) : '';
+  if (!ten) throw new LoiCongCu('Thiếu tên khoản: hãy hỏi người dùng đây là khoản gì.');
+  if (!soDuong(k.so_tien) || (k.so_tien as number) > 1e11) {
+    throw new LoiCongCu(`Thiếu hoặc sai số tiền của "${ten}": hãy hỏi người dùng, không đoán.`);
+  }
+  const soThang = k.so_thang == null || k.so_thang === 0 ? null : k.so_thang;
+  if (soThang !== null && !soNguyen(soThang, 1, 120)) throw new LoiCongCu(`Số tháng của "${ten}" không hợp lệ.`);
+  if (loai === 'debt' && soThang === null) {
+    throw new LoiCongCu(`Thiếu số kỳ còn lại của khoản nợ "${ten}": hãy hỏi người dùng, không đoán.`);
+  }
+  const batDau = k.thang_bat_dau == null ? 1 : k.thang_bat_dau;
+  if (!soNguyen(batDau, 1, 24)) throw new LoiCongCu('thang_bat_dau phải từ 1 đến 24.');
+  const ngay = k.ngay_den_han == null || k.ngay_den_han === 0 ? null : k.ngay_den_han;
+  if (ngay !== null && !soNguyen(ngay, 1, 31)) throw new LoiCongCu('ngay_den_han phải từ 1 đến 31.');
+  return {
+    loai,
+    ten,
+    so_tien: Math.round(k.so_tien as number),
+    so_thang: soThang as number | null,
+    thang_bat_dau: batDau as number,
+    ngay_den_han: ngay as number | null,
+  };
+}
+
+/** Đổi khoản đã xác nhận ra dòng trong bảng cashflows hoặc debts. */
+export function dong_db(k: KhoanCho): { bang: 'cashflows' | 'debts'; row: Record<string, unknown> } {
+  if (k.loai === 'debt') {
+    return {
+      bang: 'debts',
+      row: { name: k.ten, monthly_payment: k.so_tien, months_left: k.so_thang, due_day: k.ngay_den_han },
+    };
+  }
+  const het = k.loai === 'one_off' ? k.thang_bat_dau : k.so_thang ? k.thang_bat_dau + k.so_thang - 1 : null;
+  return {
+    bang: 'cashflows',
+    row: {
+      type: k.loai,
+      name: k.ten,
+      amount: k.loai === 'income' ? k.so_tien : -k.so_tien,
+      start_month: k.thang_bat_dau,
+      end_month: het,
+    },
+  };
+}
+
+/** Ghép dữ liệu mẫu với các dòng người dùng đã lưu trong database. */
+export function ho_so_tu_db(
+  goc: HoSo,
+  cashflows: { type: string; name: string; amount: number; start_month: number; end_month: number | null }[],
+  debts: { name: string; monthly_payment: number; months_left: number; due_day: number | null }[],
+): HoSo {
+  return {
+    soDuDau: goc.soDuDau,
+    khoan: [
+      ...goc.khoan,
+      ...cashflows.map(
+        (c): Khoan => ({
+          type: c.type as Khoan['type'],
+          name: c.name,
+          amount: Number(c.amount),
+          startMonth: c.start_month,
+          endMonth: c.end_month ?? undefined,
+        }),
+      ),
+    ],
+    no: [
+      ...goc.no,
+      ...debts.map(
+        (d): No => ({
+          name: d.name,
+          monthlyPayment: Number(d.monthly_payment),
+          monthsLeft: d.months_left,
+          dueDay: d.due_day ?? undefined,
+        }),
+      ),
+    ],
+  };
+}
+
+/** Hồ sơ gửi từ app lên server: kiểm tra kiểu và giới hạn trước khi tính. */
+export function kiem_tra_ho_so(raw: unknown): HoSo {
+  const h = (raw ?? {}) as Record<string, unknown>;
+  const khoan = h.khoan;
+  const no = h.no;
+  if (typeof h.soDuDau !== 'number' || !Number.isFinite(h.soDuDau) || !Array.isArray(khoan) || !Array.isArray(no)) {
+    throw new LoiCongCu('Hồ sơ dòng tiền không hợp lệ');
+  }
+  if (khoan.length > 100 || no.length > 50) throw new LoiCongCu('Hồ sơ quá nhiều khoản');
+  const so = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e11;
+  const thang = (x: unknown) => x === undefined || x === null || soNguyen(x, 1, 120);
+  for (const k of khoan as Record<string, unknown>[]) {
+    if (!['income', 'fixed', 'living', 'one_off'].includes(k?.type as string) || typeof k.name !== 'string' || !so(k.amount) || !thang(k.startMonth) || !thang(k.endMonth)) {
+      throw new LoiCongCu('Hồ sơ có khoản không hợp lệ');
+    }
+  }
+  for (const n of no as Record<string, unknown>[]) {
+    if (typeof n?.name !== 'string' || !so(n.monthlyPayment) || !soNguyen(n.monthsLeft, 1, 120) || !thang(n.startMonth)) {
+      throw new LoiCongCu('Hồ sơ có khoản nợ không hợp lệ');
+    }
+  }
+  return {
+    soDuDau: h.soDuDau,
+    khoan: (khoan as Khoan[]).map((k) => ({ type: k.type, name: String(k.name).slice(0, 80), amount: k.amount, startMonth: k.startMonth ?? undefined, endMonth: k.endMonth ?? undefined })),
+    no: (no as No[]).map((n) => ({ name: String(n.name).slice(0, 80), monthlyPayment: n.monthlyPayment, monthsLeft: n.monthsLeft, startMonth: n.startMonth ?? undefined, dueDay: n.dueDay ?? undefined })),
+  };
+}
+
+// ---------- Khai báo công cụ cho Gemini ----------
+
+const SO = { type: 'number' };
+const SO_NGUYEN = { type: 'integer' };
+
+export const CONG_CU = [
+  {
+    type: 'function',
+    name: 'du_bao',
+    description: 'Tính số dư cuối tháng của người dùng trong 6 tháng tới (T1 là tháng này), kèm thu và chi từng tháng.',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    type: 'function',
+    name: 'tam_trang',
+    description: 'Tính mức sống phù hợp mỗi ngày, chỉ số và tâm trạng tài chính (Thoải mái / Ổn / Căng / Báo động) từng tháng.',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    type: 'function',
+    name: 'mo_phong_mua',
+    description:
+      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, tâm trạng và kết luận Nên / Cân nhắc / Chưa nên. ' +
+      'cach: mua_ngay (tiền mặt tháng 1), tra_gop (trả góp), cho_mua (để dành rồi mua tiền mặt cuối thang_mua). ' +
+      'Trả góp có lãi: cach_tinh_lai = goc_ban_dau hoặc du_no_giam_dan CHỈ KHI người dùng đã nói rõ; chưa nói thì để chua_ro.',
+    parameters: {
+      type: 'object',
+      properties: {
+        ten: { type: 'string', description: 'Tên món đồ' },
+        gia: { ...SO, description: 'Giá, đồng' },
+        cach: { type: 'string', enum: ['mua_ngay', 'tra_gop', 'cho_mua'] },
+        cach_tinh_lai: {
+          type: 'string',
+          enum: ['goc_ban_dau', 'du_no_giam_dan', 'chua_ro'],
+          description: 'Cách tính lãi người dùng đã nói; chưa nói thì chua_ro',
+        },
+        so_ky: { ...SO_NGUYEN, description: 'Số kỳ trả góp (tháng); bắt buộc khi trả góp' },
+        lai_thang_phan_tram: { ...SO, description: 'Lãi mỗi tháng, đơn vị %; bắt buộc khi trả góp (0 nếu lãi 0%)' },
+        thang_mua: { ...SO_NGUYEN, description: 'Tháng mua khi cach = cho_mua (1–6)' },
+      },
+      required: ['gia', 'cach'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'soi_uu_dai',
+    description:
+      'Soi một ưu đãi trả góp hoặc khoản vay người dùng kể lại: tính lãi thật theo năm, tiền tốn thêm, kết luận trên dòng tiền, ' +
+      'và tìm dấu hiệu lừa đảo trong nội dung (đòi phí trước khi giải ngân, hỏi OTP/mật khẩu, link lạ).',
+    parameters: {
+      type: 'object',
+      properties: {
+        ten: { type: 'string' },
+        gia: { ...SO, description: 'Giá hoặc số tiền vay, đồng' },
+        so_ky: SO_NGUYEN,
+        lai_thang_phan_tram: { ...SO, description: 'Lãi mỗi tháng, %; 0 nếu lãi 0%' },
+        cach_tinh_lai: { type: 'string', enum: ['none', 'flat', 'reducing', 'unknown'] },
+        phi_thang: { ...SO, description: 'Phí cố định mỗi tháng, đồng; 0 nếu không có' },
+        phi_truoc: { ...SO, description: 'Phí đóng trước, đồng; 0 nếu không có' },
+        noi_dung: { type: 'string', description: 'Nguyên văn nội dung quảng cáo/tin nhắn người dùng gửi' },
+      },
+      required: ['gia', 'so_ky', 'lai_thang_phan_tram', 'cach_tinh_lai', 'phi_thang', 'phi_truoc', 'noi_dung'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'luu_khoan',
+    description:
+      'Đề xuất lưu các khoản thu, chi, nợ vừa trích từ lời người dùng. KHÔNG lưu ngay: app hiện thẻ để người dùng kiểm tra và bấm xác nhận. ' +
+      'loai: income (thu nhập hằng tháng), fixed (chi cố định hằng tháng như tiền trọ, gym), living (sinh hoạt hằng tháng), ' +
+      'one_off (chi một lần), debt (trả góp / trả sau, so_tien là tiền trả mỗi tháng, so_thang là số kỳ còn lại - bắt buộc).',
+    parameters: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              loai: { type: 'string', enum: ['income', 'fixed', 'living', 'one_off', 'debt'] },
+              ten: { type: 'string' },
+              so_tien: { ...SO, description: 'Số tiền dương, đồng' },
+              so_thang: { ...SO_NGUYEN, description: 'Số tháng; nợ thì là số kỳ còn lại' },
+              thang_bat_dau: { ...SO_NGUYEN, description: 'Tháng bắt đầu, 1 = tháng này' },
+              ngay_den_han: { ...SO_NGUYEN, description: 'Ngày trả trong tháng nếu người dùng nói' },
+            },
+            required: ['loai', 'ten', 'so_tien'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'tao_ke_hoach',
+    description: 'Đề xuất kế hoạch để dành để mua một món bằng tiền mặt vào tháng sớm nhất an toàn. Người dùng bấm Đồng ý mới tạo.',
+    parameters: {
+      type: 'object',
+      properties: { ten: { type: 'string' }, gia: SO },
+      required: ['ten', 'gia'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'tao_nhac_no',
+    description: 'Đề xuất lịch nhắc hạn trả các khoản nợ hiện có. Cần ngày trả trong tháng; chưa biết thì hỏi người dùng. Người dùng bấm Đồng ý mới tạo.',
+    parameters: {
+      type: 'object',
+      properties: { ngay_tra: { ...SO_NGUYEN, description: 'Ngày trả nợ trong tháng, 1–31' } },
+      required: ['ngay_tra'],
+    },
+  },
+] as const;
+
+// ---------- Chạy công cụ ----------
+
+export type KetQuaCongCu = {
+  /** Kết quả gửi lại cho AI (chỉ các con số code tính). */
+  result: Record<string, unknown>;
+  pendingItems?: KhoanCho[];
+  proposedAction?: HanhDong & { tieuDe: string };
+  simulation?: { verdict: string; balances: number[]; moods: string[] };
+};
+
+const tron = (x: number) => Math.round(x);
+
+/** Liệt kê sẵn tháng âm và tháng căng/báo động để AI không phải tự đọc dãy số. */
+export function cac_thang_xau(balances: number[], moods: (keyof typeof TAM_TRANG)[]) {
+  return {
+    negativeMonths: balances.flatMap((b, i) => (b < 0 ? [i + 1] : [])),
+    tightOrAlertMonths: moods.flatMap((m, i) => (m === 'tight' || m === 'alert' ? [i + 1] : [])),
+  };
+}
+const nhanMuc = (m: keyof typeof TAM_TRANG) => TAM_TRANG[m].nhan;
+
+function phuong_an(a: Record<string, unknown>): PhuongAnMua {
+  const cach = a.cach;
+  if (cach === 'mua_ngay') return { cach: 'mua_ngay' };
+  if (cach === 'cho_mua') {
+    if (!soNguyen(a.thang_mua, 1, 6)) throw new LoiCongCu('Chờ mua cần thang_mua từ 1 đến 6.');
+    return { cach: 'cho_mua', thangMua: a.thang_mua as number };
+  }
+  if (cach === 'tra_gop') {
+    if (!soNguyen(a.so_ky, 1, 60)) throw new LoiCongCu('Thiếu số kỳ trả góp: hãy hỏi người dùng, không đoán.');
+    if (typeof a.lai_thang_phan_tram !== 'number' || !(a.lai_thang_phan_tram >= 0) || a.lai_thang_phan_tram >= 100) {
+      throw new LoiCongCu('Thiếu lãi suất: hãy hỏi người dùng lãi mỗi tháng bao nhiêu, không đoán.');
+    }
+    const laiThang = a.lai_thang_phan_tram / 100;
+    // Lãi 0% thì hai cách tính như nhau; có lãi thì phải biết người dùng nói cách nào.
+    if (laiThang === 0 || a.cach_tinh_lai === 'goc_ban_dau') return { cach: 'tra_gop_goc', soKy: a.so_ky as number, laiThang };
+    if (a.cach_tinh_lai === 'du_no_giam_dan') return { cach: 'tra_gop_du_no', soKy: a.so_ky as number, laiThang };
+    throw new LoiCongCu('Chưa rõ lãi tính trên gốc ban đầu hay trên dư nợ giảm dần: hãy hỏi người dùng, không đoán.');
+  }
+  throw new LoiCongCu('cach không hợp lệ');
+}
+
+export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Date): KetQuaCongCu {
+  const a = (args ?? {}) as Record<string, unknown>;
+  switch (ten) {
+    case 'du_bao':
+      return {
+        result: {
+          months: du_bao(hoSo).map((t) => ({ month: t.month, income: tron(t.income), outflow: tron(t.outflow), balanceEnd: tron(t.balance) })),
+        },
+      };
+
+    case 'tam_trang':
+      return {
+        result: {
+          months: tam_trang(hoSo).map((t) => ({
+            month: t.month,
+            dailyBudget: Math.round(t.mucPhuHopNgay / 1000) * 1000,
+            index: Math.round(t.chiSo * 100) / 100,
+            mood: nhanMuc(t.muc),
+          })),
+        },
+      };
+
+    case 'mo_phong_mua': {
+      if (!soDuong(a.gia)) throw new LoiCongCu('Thiếu giá món đồ: hãy hỏi người dùng, không đoán.');
+      const gia = a.gia as number;
+      const kq = mo_phong_mua(hoSo, gia, phuong_an(a));
+      const cho = thang_cho_mua(hoSo, gia);
+      return {
+        result: {
+          verdict: NHAN_KET_LUAN[kq.verdict],
+          paymentEachMonth: tron(kq.moiKy),
+          months: kq.soKy,
+          totalExtraCost: tron(kq.tongLai),
+          balancesEnd: kq.balances.map(tron),
+          ...cac_thang_xau(kq.balances, kq.moods),
+          moods: kq.moods.map(nhanMuc),
+          waitAndPayCash: cho ? { buyAtEndOfMonth: cho.thangMua, verdict: NHAN_KET_LUAN[cho.verdict] } : null,
+        },
+        simulation: { verdict: NHAN_KET_LUAN[kq.verdict], balances: kq.balances.map(tron), moods: kq.moods.map(nhanMuc) },
+      };
+    }
+
+    case 'soi_uu_dai': {
+      const cachTinh = a.cach_tinh_lai;
+      const lai = typeof a.lai_thang_phan_tram === 'number' ? a.lai_thang_phan_tram / 100 : NaN;
+      if (lai > 0 && (cachTinh === 'unknown' || cachTinh === 'none')) {
+        throw new LoiCongCu('Chưa rõ lãi tính trên gốc ban đầu hay dư nợ giảm dần: hãy hỏi người dùng, không đoán.');
+      }
+      const u: UuDai = {
+        product: typeof a.ten === 'string' ? a.ten.slice(0, 80) : '',
+        price: a.gia as number,
+        months: a.so_ky as number,
+        interestRate: lai,
+        interestBasis: lai === 0 ? 'none' : (cachTinh as UuDai['interestBasis']),
+        monthlyFee: typeof a.phi_thang === 'number' ? a.phi_thang : NaN,
+        upfrontFee: typeof a.phi_truoc === 'number' ? a.phi_truoc : NaN,
+        promises: [],
+      };
+      const loi = kiem_tra_uu_dai(u);
+      if (loi) throw new LoiCongCu(`${loi} Hãy hỏi người dùng phần còn thiếu, không đoán.`);
+      const pt = phan_tich(hoSo, u);
+      const dauHieu = soi_dau_hieu(typeof a.noi_dung === 'string' ? a.noi_dung : '');
+      return {
+        result: {
+          paymentEachMonth: tron(pt.moiThang),
+          totalPaid: tron(pt.tongTra),
+          extraCost: tron(pt.tonThem),
+          realYearlyRatePercent: Math.round(pt.laiNam * 100),
+          verdict: NHAN_KET_LUAN[pt.ketQua.verdict],
+          balancesEnd: pt.ketQua.balances.map(tron),
+          ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
+          moods: pt.tamTrang.map((t) => nhanMuc(t.muc)),
+          waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, verdict: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
+          redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+        },
+        simulation: { verdict: NHAN_KET_LUAN[pt.ketQua.verdict], balances: pt.ketQua.balances.map(tron), moods: pt.tamTrang.map((t) => nhanMuc(t.muc)) },
+      };
+    }
+
+    case 'luu_khoan': {
+      if (!Array.isArray(a.items) || a.items.length === 0) throw new LoiCongCu('Không có khoản nào để lưu.');
+      if (a.items.length > 10) throw new LoiCongCu('Mỗi lần tối đa 10 khoản.');
+      const items = a.items.map(kiem_tra_khoan);
+      return {
+        result: { status: 'cho_nguoi_dung_xac_nhan', note: 'Chưa lưu. App đã hiện thẻ để người dùng kiểm tra và bấm xác nhận.', items },
+        pendingItems: items,
+      };
+    }
+
+    case 'tao_ke_hoach': {
+      if (!soDuong(a.gia)) throw new LoiCongCu('Thiếu giá món đồ: hãy hỏi người dùng.');
+      const tenMon = typeof a.ten === 'string' && a.ten.trim() ? a.ten.trim().slice(0, 60) : 'món đồ';
+      const cho = thang_cho_mua(hoSo, a.gia as number);
+      if (!cho) {
+        return { result: { status: 'khong_kip', note: 'Trong 6 tháng tới chưa có tháng nào mua tiền mặt mà không bị âm.' } };
+      }
+      const hd = ke_hoach_de_danh(hoSo, tenMon, a.gia as number, cho.thangMua, homNay);
+      return {
+        result: {
+          status: 'cho_nguoi_dung_dong_y',
+          buyAtEndOfMonth: cho.thangMua,
+          verdict: NHAN_KET_LUAN[cho.verdict],
+          monthlySaving: hd.plan?.monthly_saving,
+          reminders: hd.reminders.length,
+        },
+        proposedAction: { ...hd, tieuDe: `Kế hoạch để dành mua ${tenMon}` },
+      };
+    }
+
+    case 'tao_nhac_no': {
+      if (!soNguyen(a.ngay_tra, 1, 31)) throw new LoiCongCu('Thiếu ngày trả nợ trong tháng: hãy hỏi người dùng.');
+      const reminders = nhac_no(hoSo, homNay, a.ngay_tra as number);
+      if (reminders.length === 0) return { result: { status: 'khong_co_no', note: 'Người dùng chưa có khoản nợ nào.' } };
+      return {
+        result: { status: 'cho_nguoi_dung_dong_y', reminders: reminders.length },
+        proposedAction: { type: 'installment', plan: null, reminders, tieuDe: 'Lịch nhắc hạn trả nợ' },
+      };
+    }
+  }
+  throw new LoiCongCu(`Không có công cụ ${ten}`);
+}

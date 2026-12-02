@@ -255,39 +255,11 @@ export function de_xuat_hanh_dong(
   ngayTraNo: number | null,
 ): HanhDong {
   const ten = u.product || 'món đồ';
-  const nhacNo: Nhac[] = [];
-  if (ngayTraNo) {
-    for (const n of hoSo.no) {
-      const tu = n.startMonth ?? 1;
-      for (let k = 0; k < n.monthsLeft; k++) {
-        nhacNo.push({ title: `Trả ${n.name}: ${vnd(n.monthlyPayment)}`, due_date: ngay_cua_thang(homNay, tu + k, ngayTraNo) });
-      }
-    }
-  }
+  const nhacNo = nhac_no(hoSo, homNay, ngayTraNo);
 
-  const dungChoMua = pt.ketQua.verdict === 'not_yet' && pt.choMua !== null;
-  if (dungChoMua && pt.choMua) {
-    const thangMua = pt.choMua.thangMua;
-    const deDanh = lich_de_danh(hoSo, u.price, thangMua);
-    const nhacDeDanh = deDanh
-      .map((so, i) => ({ so, thang: i + 1 }))
-      .filter((x) => x.so > 0)
-      .map((x) => ({ title: `Để dành ${vnd(x.so)} cho ${ten}`, due_date: ngay_cua_thang(homNay, x.thang, 31) }));
-    return {
-      type: 'saving_plan',
-      plan: {
-        goal: `Mua ${ten} bằng tiền mặt`,
-        target_amount: Math.round(u.price),
-        monthly_saving: deDanh.map(Math.round),
-        buy_month: thangMua,
-        start_date: ngay_cua_thang(homNay, 1, 1),
-      },
-      reminders: [
-        ...nhacDeDanh,
-        { title: `Mua ${ten} bằng tiền mặt: ${vnd(u.price)}`, due_date: ngay_cua_thang(homNay, thangMua, 31) },
-        ...nhacNo,
-      ].sort((a, b) => a.due_date.localeCompare(b.due_date)),
-    };
+  if (pt.ketQua.verdict === 'not_yet' && pt.choMua) {
+    const kh = ke_hoach_de_danh(hoSo, ten, u.price, pt.choMua.thangMua, homNay);
+    return { ...kh, reminders: [...kh.reminders, ...nhacNo].sort((a, b) => a.due_date.localeCompare(b.due_date)) };
   }
 
   const nhacTraGop = ngayTraNo
@@ -300,5 +272,41 @@ export function de_xuat_hanh_dong(
     type: 'installment',
     plan: null,
     reminders: [...nhacTraGop, ...nhacNo].sort((a, b) => a.due_date.localeCompare(b.due_date)),
+  };
+}
+
+/** Nhắc từng kỳ trả của các khoản nợ hiện có; cần biết ngày trả trong tháng. */
+export function nhac_no(hoSo: HoSo, homNay: Date, ngayTraNo: number | null): Nhac[] {
+  if (!ngayTraNo) return [];
+  const ra: Nhac[] = [];
+  for (const n of hoSo.no) {
+    const tu = n.startMonth ?? 1;
+    for (let k = 0; k < n.monthsLeft; k++) {
+      ra.push({ title: `Trả ${n.name}: ${vnd(n.monthlyPayment)}`, due_date: ngay_cua_thang(homNay, tu + k, n.dueDay ?? ngayTraNo) });
+    }
+  }
+  return ra;
+}
+
+/** Kế hoạch để dành rồi mua bằng tiền mặt cuối tháng thangMua, kèm nhắc để dành và nhắc mua. */
+export function ke_hoach_de_danh(hoSo: HoSo, ten: string, gia: number, thangMua: number, homNay: Date): HanhDong {
+  const deDanh = lich_de_danh(hoSo, gia, thangMua);
+  const nhacDeDanh = deDanh
+    .map((so, i) => ({ so, thang: i + 1 }))
+    .filter((x) => x.so > 0)
+    .map((x) => ({ title: `Để dành ${vnd(x.so)} cho ${ten}`, due_date: ngay_cua_thang(homNay, x.thang, 31) }));
+  return {
+    type: 'saving_plan',
+    plan: {
+      goal: `Mua ${ten} bằng tiền mặt`,
+      target_amount: Math.round(gia),
+      monthly_saving: deDanh.map(Math.round),
+      buy_month: thangMua,
+      start_date: ngay_cua_thang(homNay, 1, 1),
+    },
+    reminders: [
+      ...nhacDeDanh,
+      { title: `Mua ${ten} bằng tiền mặt: ${vnd(gia)}`, due_date: ngay_cua_thang(homNay, thangMua, 31) },
+    ],
   };
 }

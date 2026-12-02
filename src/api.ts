@@ -1,5 +1,7 @@
 // Gọi các hàm server trong api/. Trên web dùng cùng tên miền; có thể đặt EXPO_PUBLIC_API_URL khi chạy thử nơi khác.
 import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai.ts';
+import type { HoSo } from './tinh_toan.ts';
+import type { KhoanCho } from './tro_ly.ts';
 import { lay_token } from './supabase.ts';
 
 const API = process.env.EXPO_PUBLIC_API_URL ?? '';
@@ -46,4 +48,23 @@ export async function dong_y(hanhDong: HanhDong) {
     { plan: hanhDong.plan, reminders: hanhDong.reminders },
     { Authorization: `Bearer ${token}` },
   );
+}
+
+export type TinNhan = { role: 'user' | 'model'; text: string };
+
+export type TraLoiChat = {
+  reply: string;
+  history: TinNhan[];
+  pendingItems: KhoanCho[];
+  proposedAction: (HanhDong & { tieuDe: string }) | null;
+  simulation: { verdict: string; balances: number[]; moods: string[] } | null;
+};
+
+export function chat(message: string, history: TinNhan[], hoSo: HoSo) {
+  return post<TraLoiChat>('/api/chat', { message, history, hoSo });
+}
+
+export async function xac_nhan_khoan(items: KhoanCho[]) {
+  const token = await lay_token();
+  return post<{ ok: true }>('/api/confirm', { items }, { Authorization: `Bearer ${token}` });
 }

@@ -18,6 +18,7 @@ import {
   soi_dau_hieu,
 } from '../soi_uu_dai';
 import { type HoSo, type KetLuan, NHAN_KET_LUAN, TAM_TRANG } from '../tinh_toan';
+import { cac_thang_xau } from '../tro_ly';
 
 const VI_DU = 'Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng';
 const RED = '#c0392b';
@@ -356,6 +357,7 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[]) {
     extraCost: Math.round(pt.tonThem),
     realYearlyRatePercent: Math.round(pt.laiNam * 100),
     verdictLabel: NHAN_KET_LUAN[pt.ketQua.verdict],
+    ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
     months6: pt.ketQua.balances.map((b, i) => ({
       month: i + 1,
       balanceEnd: Math.round(b),
