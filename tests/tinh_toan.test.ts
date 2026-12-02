@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { GIA_LAPTOP, HO_SO_LINH } from '../src/linh.ts';
+import { GIA_LAPTOP, HO_SO_LINH } from '../src/linh';
 import {
   type HoSo,
   type MucTamTrang,
@@ -14,7 +14,7 @@ import {
   tam_trang,
   tien_moi_ky_du_no,
   xep_muc,
-} from '../src/tinh_toan.ts';
+} from '../src/tinh_toan';
 
 const TR = 1_000_000;
 /** Bảng trong plan ghi triệu đồng, 2 chữ số lẻ. */

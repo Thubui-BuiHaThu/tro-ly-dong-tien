@@ -11,7 +11,7 @@ import {
   phan_tich,
   soi_dau_hieu,
   thang_cho_mua,
-} from './soi_uu_dai.ts';
+} from './soi_uu_dai';
 import {
   type HoSo,
   type Khoan,
@@ -22,7 +22,7 @@ import {
   du_bao,
   mo_phong_mua,
   tam_trang,
-} from './tinh_toan.ts';
+} from './tinh_toan';
 
 // ---------- Khoản chờ người dùng xác nhận ----------
 

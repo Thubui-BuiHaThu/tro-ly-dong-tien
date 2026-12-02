@@ -2,7 +2,7 @@
 //   Header: Authorization: Bearer <token phiên Supabase ẩn danh>
 //   Body:   { items: KhoanCho[] }   (các khoản người dùng đã kiểm tra trên thẻ và bấm Xác nhận)
 // Ghi bằng token của người dùng nên Row Level Security đảm bảo mỗi người chỉ ghi vào dữ liệu của mình.
-import { type KhoanCho, LoiCongCu, dong_db, kiem_tra_khoan } from '../src/tro_ly.ts';
+import { type KhoanCho, LoiCongCu, dong_db, kiem_tra_khoan } from '../src/tro_ly';
 
 export async function POST(request: Request): Promise<Response> {
   const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];

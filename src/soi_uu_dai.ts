@@ -10,7 +10,7 @@ import {
   tam_trang,
   tien_moi_ky_du_no,
   tien_moi_ky_goc,
-} from './tinh_toan.ts';
+} from './tinh_toan';
 
 export type CachTinhLai = 'none' | 'flat' | 'reducing';
 

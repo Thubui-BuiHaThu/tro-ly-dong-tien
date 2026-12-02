@@ -1,5 +1,5 @@
 // Tài khoản demo: Linh, 24 tuổi (nhân vật và số liệu giả định, theo plan.pdf).
-import type { HoSo } from './tinh_toan.ts';
+import type { HoSo } from './tinh_toan';
 
 export const HO_SO_LINH: HoSo = {
   soDuDau: 0,

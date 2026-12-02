@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { HO_SO_LINH } from '../src/linh.ts';
-import { CONG_CU, LoiCongCu, chay_cong_cu, dong_db, ho_so_tu_db, kiem_tra_ho_so, kiem_tra_khoan } from '../src/tro_ly.ts';
+import { HO_SO_LINH } from '../src/linh';
+import { CONG_CU, LoiCongCu, chay_cong_cu, dong_db, ho_so_tu_db, kiem_tra_ho_so, kiem_tra_khoan } from '../src/tro_ly';
 
 const HOM_NAY = new Date(2026, 11, 2);
 const chay = (ten: string, args: unknown) => chay_cong_cu(ten, args, HO_SO_LINH, HOM_NAY);

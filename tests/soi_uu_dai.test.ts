@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { HO_SO_LINH } from '../src/linh.ts';
+import { HO_SO_LINH } from '../src/linh';
 import {
   type UuDai,
   cac_ky_tra,
@@ -16,7 +16,7 @@ import {
   ngay_cua_thang,
   phan_tich,
   soi_dau_hieu,
-} from '../src/soi_uu_dai.ts';
+} from '../src/soi_uu_dai';
 
 // "Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng"
 const LAI_0_PHI_80K: UuDai = {

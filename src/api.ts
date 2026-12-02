@@ -1,8 +1,8 @@
 // Gọi các hàm server trong api/. Trên web dùng cùng tên miền; có thể đặt EXPO_PUBLIC_API_URL khi chạy thử nơi khác.
-import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai.ts';
-import type { HoSo } from './tinh_toan.ts';
-import type { KhoanCho } from './tro_ly.ts';
-import { lay_token } from './supabase.ts';
+import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai';
+import type { HoSo } from './tinh_toan';
+import type { KhoanCho } from './tro_ly';
+import { lay_token } from './supabase';
 
 const API = process.env.EXPO_PUBLIC_API_URL ?? '';
 

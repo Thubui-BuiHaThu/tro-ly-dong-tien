@@ -3,7 +3,7 @@
 //   → { reply, history, pendingItems, proposedAction, simulation }
 // Gemini chọn công cụ; code trong src/ tính mọi con số. luu_khoan / tao_ke_hoach / tao_nhac_no chỉ trả đề xuất:
 // app hiện thẻ, người dùng bấm xác nhận thì mới gọi api/confirm hoặc api/actions-approve để lưu.
-import { CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly.ts';
+import { CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly';
 
 const MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
