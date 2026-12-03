@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { FONT_TIEU_DE, type Mau, taoStyles } from '../giao_dien';
 import { GIOI_HAN_MOI_PHUT } from '../gioi_han';
 import { type DaDoc, doc_dong_tien, ket_qua_quet } from '../quet';
 
@@ -89,6 +90,7 @@ const LOI: [string, string, string][] = [
 ];
 
 function Code({ children }: { children: string }) {
+  const styles = useStyles();
   return (
     <ScrollView horizontal style={styles.codeKhung} contentContainerStyle={styles.codeTrong}>
       <Text style={styles.code} selectable>
@@ -99,6 +101,7 @@ function Code({ children }: { children: string }) {
 }
 
 function Bang({ cot, hang, rong }: { cot: string[]; hang: string[][]; rong: number[] }) {
+  const styles = useStyles();
   return (
     <View>
       <View style={[styles.hang, styles.hangDau]}>
@@ -123,6 +126,7 @@ function Bang({ cot, hang, rong }: { cot: string[]; hang: string[][]; rong: numb
 
 /** Trang /developers: mô tả API công khai POST /api/v1/scan. Không hiện key thật. */
 export function TrangNhaPhatTrien({ onVe }: { onVe: () => void }) {
+  const styles = useStyles();
   const viDu = useMemo(() => JSON.stringify(ket_qua_quet(DOC_MAU, doc_dong_tien(DONG_TIEN_MAU)), null, 2), []);
 
   return (
@@ -225,22 +229,24 @@ hienDong('Chi phí vay', kq.borrowingCost?.label);  // tách riêng với nguy c
   );
 }
 
-const styles = StyleSheet.create({
-  page: { padding: 16, paddingBottom: 40, maxWidth: 960, width: '100%', alignSelf: 'center' },
-  link: { color: '#2563eb', fontWeight: '600', marginBottom: 8 },
-  h1: { fontSize: 22, fontWeight: '800', color: '#111' },
-  h2: { fontSize: 16, fontWeight: '700', color: '#111', marginBottom: 8 },
-  h3: { fontSize: 14, fontWeight: '700', color: '#111', marginTop: 8, marginBottom: 4 },
-  muted: { color: '#6b7280', fontSize: 14, marginTop: 6, lineHeight: 20 },
-  p: { fontSize: 14, color: '#111', lineHeight: 20, marginTop: 4 },
-  nho: { fontSize: 12, color: '#6b7280', marginTop: 6, lineHeight: 17 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 12 },
-  codeKhung: { backgroundColor: '#0f172a', borderRadius: 10, marginVertical: 8 },
-  codeTrong: { padding: 12 },
-  code: { fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: 'monospace' }), fontSize: 12.5, color: '#e2e8f0', lineHeight: 18 },
-  hang: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb', paddingVertical: 7, gap: 8 },
-  hangDau: { borderBottomColor: '#9ca3af' },
-  th: { fontSize: 12, fontWeight: '700', color: '#6b7280', minWidth: 0 },
-  td: { fontSize: 13, color: '#111', minWidth: 0, lineHeight: 18 },
-  ma: { fontFamily: Platform.select({ web: 'ui-monospace, Menlo, Consolas, monospace', default: 'monospace' }), fontSize: 12.5 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    page: { padding: 16, paddingTop: 20, paddingBottom: 48, maxWidth: 960, width: '100%', alignSelf: 'center' },
+    link: { ...k.link, marginBottom: 8, paddingVertical: 6 },
+    h1: { ...FONT_TIEU_DE, fontSize: 30, lineHeight: 38, fontWeight: '800', color: m.hongChu, paddingRight: 52 },
+    h2: k.tieuDe,
+    h3: { ...FONT_TIEU_DE, fontSize: 15, fontWeight: '700', color: m.chu, marginTop: 8, marginBottom: 4 },
+    muted: { ...k.muted, fontSize: 14, marginTop: 6, lineHeight: 20 },
+    p: { ...k.td, marginTop: 4 },
+    nho: { ...k.muted, fontSize: 12, marginTop: 6, lineHeight: 17 },
+    card: { ...k.the, marginTop: 12, marginBottom: 0 },
+    codeKhung: { backgroundColor: '#2A1C22', borderRadius: 16, marginVertical: 8 },
+    codeTrong: { padding: 14 },
+    code: { fontFamily: Platform.select({ web: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', default: 'monospace' }), fontSize: 12.5, color: '#F7EDE6', lineHeight: 18 },
+    hang: { flexDirection: 'row', ...k.vach, paddingVertical: 8, gap: 8 },
+    hangDau: { borderBottomColor: m.phu },
+    th: { ...k.muted, fontSize: 12, fontWeight: '700', minWidth: 0 },
+    td: { ...k.td, fontSize: 13, minWidth: 0, lineHeight: 18 },
+    ma: { fontFamily: Platform.select({ web: 'ui-monospace, Menlo, Consolas, monospace', default: 'monospace' }), fontSize: 12.5, color: m.hongChu },
+  }),
+);

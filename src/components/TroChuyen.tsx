@@ -5,11 +5,11 @@ import { type TinNhan, type TraLoiChat, chat, dong_y, xac_nhan_khoan } from '../
 import { ngay_ngan, ngay_iso, tong_sau_khi_luu } from '../chi_ngay';
 import type { ThayDoi } from '../thay_doi';
 import { formatCacSoDu, formatSoTien, formatVND } from '../format';
+import { type Mau, type MucMau, kinh, mauMuc, taoStyles, useGiaoDien } from '../giao_dien';
 import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo } from '../tinh_toan';
 import { type ChiNgayCho, type KhoanCho, NHAN_LOAI } from '../tro_ly';
 
-const RED = '#c0392b';
 const GOI_Y = [
   'Hôm nay mình tiêu 120k',
   'Mình trả sau điện thoại 1tr5 mỗi tháng, còn 4 tháng',
@@ -41,6 +41,8 @@ export function TroChuyen({ hoSo, hoSoGoc, onDaLuu, onThayDoi }: Props) {
   const [dangGui, setDangGui] = useState(false);
   const cuon = useRef<ComponentRef<typeof ScrollView>>(null);
   const id = useRef(0);
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
 
   const gui = async (noiDung = chu) => {
     const text = noiDung.trim();
@@ -84,16 +86,18 @@ export function TroChuyen({ hoSo, hoSoGoc, onDaLuu, onThayDoi }: Props) {
         )}
         {dong.map((d) =>
           d.loai === 'user' ? (
-            <Text key={d.id} style={[styles.bubble, styles.user]}>
-              {d.text}
-            </Text>
+            <View key={d.id} style={[styles.bubble, styles.user]}>
+              <Text style={styles.userText}>{d.text}</Text>
+            </View>
           ) : d.loai === 'loi' ? (
-            <Text key={d.id} style={[styles.bubble, styles.loi]}>
-              {d.text}
-            </Text>
+            <View key={d.id} style={[styles.bubble, styles.loi]}>
+              <Text style={styles.loiChu}>{d.text}</Text>
+            </View>
           ) : (
             <View key={d.id}>
-              <Text style={[styles.bubble, styles.ai]}>{d.text}</Text>
+              <View style={[styles.bubble, styles.ai]}>
+                <Text style={styles.aiText}>{d.text}</Text>
+              </View>
               {d.kq?.simulation && <TheMoPhong sim={d.kq.simulation} soDuDau={hoSo.soDuDau} />}
               {d.kq && d.kq.pendingItems.length > 0 && <TheXacNhanKhoan items={d.kq.pendingItems} onDaLuu={onDaLuu} />}
               {d.kq && (d.kq.pendingDays ?? []).length > 0 && <TheChiNgay cac={d.kq.pendingDays} hoSoGoc={hoSoGoc} onThayDoi={onThayDoi} />}
@@ -101,19 +105,21 @@ export function TroChuyen({ hoSo, hoSoGoc, onDaLuu, onThayDoi }: Props) {
             </View>
           ),
         )}
-        {dangGui && <ActivityIndicator style={styles.mt8} />}
+        {dangGui && <ActivityIndicator style={styles.mt8} color={mau.hong} />}
       </ScrollView>
       <View style={styles.nhap}>
         <TextInput
           style={[styles.input, styles.flex1]}
-          placeholder="Nhắn cho trợ lý…"
+          placeholder="Nhắn cho MeMe…"
+          placeholderTextColor={mau.phu}
+          aria-label="Tin nhắn"
           value={chu}
           onChangeText={setChu}
           onSubmitEditing={() => gui()}
           returnKeyType="send"
           editable={!dangGui}
         />
-        <Pressable style={[styles.btn, styles.btnChinh, (!chu.trim() || dangGui) && styles.disabled]} onPress={() => gui()} disabled={!chu.trim() || dangGui}>
+        <Pressable style={[styles.btnNho, (!chu.trim() || dangGui) && styles.disabled]} onPress={() => gui()} disabled={!chu.trim() || dangGui}>
           <Text style={styles.btnChinhText}>Gửi</Text>
         </Pressable>
       </View>
@@ -124,10 +130,12 @@ export function TroChuyen({ hoSo, hoSoGoc, onDaLuu, onThayDoi }: Props) {
 function TheMoPhong({ sim, soDuDau }: { sim: NonNullable<TraLoiChat['simulation']>; soDuDau: number }) {
   const thuong = formatCacSoDu(sim.balances, soDuDau);
   const xau = sim.balancesXau ? formatCacSoDu(sim.balancesXau, soDuDau) : null;
-  const mau = sim.verdict === 'Vừa sức' ? '#1a7f4b' : sim.verdict === 'Căng' ? '#b7791f' : RED;
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
+  const muc: MucMau = sim.verdict === 'Vừa sức' ? 'thu' : sim.verdict === 'Căng' ? 'vang' : 'chi';
   return (
     <View style={styles.card}>
-      <Text style={[styles.verdict, { backgroundColor: mau }]}>{sim.verdict}</Text>
+      <Text style={[styles.verdict, mauMuc(mau, muc)]}>{sim.verdict}</Text>
       {sim.balances.map((b, i) => (
         <View key={i} style={styles.rowBetween}>
           <Text style={styles.td}>{thang_that(i + 1)}</Text>
@@ -152,6 +160,7 @@ const docSo = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0;
  * Người dùng sửa số được; bấm Xác nhận mới lưu (dự báo và thẻ "Hôm nay" tính lại ngay).
  */
 function TheChiNgay({ cac: banDau, hoSoGoc, onThayDoi }: { cac: ChiNgayCho[]; hoSoGoc: HoSo; onThayDoi: Props['onThayDoi'] }) {
+  const styles = useStyles();
   const [cac, setCac] = useState(banDau);
   const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong' | 'bo'>('cho');
   const [loi, setLoi] = useState<string | null>(null);
@@ -205,11 +214,11 @@ function TheChiNgay({ cac: banDau, hoSoGoc, onThayDoi }: { cac: ChiNgayCho[]; ho
       })}
       {loi && <Text style={styles.loiText}>{loi}</Text>}
       <View style={styles.row}>
-        <Pressable style={[styles.btn, styles.btnPhu]} onPress={() => setTrangThai('bo')}>
+        <Pressable style={styles.btnPhu} onPress={() => setTrangThai('bo')}>
           <Text style={styles.btnPhuText}>Bỏ</Text>
         </Pressable>
         <Pressable
-          style={[styles.btn, styles.btnChinh, styles.flex1, (!hopLe || trangThai === 'dang') && styles.disabled]}
+          style={[styles.btnChinh, styles.flex1, (!hopLe || trangThai === 'dang') && styles.disabled]}
           disabled={!hopLe || trangThai === 'dang'}
           onPress={luu}
         >
@@ -222,6 +231,7 @@ function TheChiNgay({ cac: banDau, hoSoGoc, onThayDoi }: { cac: ChiNgayCho[]; ho
 
 /** Thẻ xác nhận: người dùng sửa số rồi bấm Xác nhận thì mới lưu. */
 function TheXacNhanKhoan({ items: ban_dau, onDaLuu }: { items: KhoanCho[]; onDaLuu: () => void }) {
+  const styles = useStyles();
   const [items, setItems] = useState(ban_dau);
   const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong' | 'bo'>('cho');
   const [trung, setTrung] = useState(0);
@@ -287,11 +297,11 @@ function TheXacNhanKhoan({ items: ban_dau, onDaLuu }: { items: KhoanCho[]; onDaL
       ))}
       {loi && <Text style={styles.loiText}>{loi}</Text>}
       <View style={styles.row}>
-        <Pressable style={[styles.btn, styles.btnPhu]} onPress={() => setTrangThai('bo')}>
+        <Pressable style={styles.btnPhu} onPress={() => setTrangThai('bo')}>
           <Text style={styles.btnPhuText}>Bỏ</Text>
         </Pressable>
         <Pressable
-          style={[styles.btn, styles.btnChinh, styles.flex1, (!hopLe || trangThai === 'dang') && styles.disabled]}
+          style={[styles.btnChinh, styles.flex1, (!hopLe || trangThai === 'dang') && styles.disabled]}
           disabled={!hopLe || trangThai === 'dang'}
           onPress={luu}
         >
@@ -303,6 +313,7 @@ function TheXacNhanKhoan({ items: ban_dau, onDaLuu }: { items: KhoanCho[]; onDaL
 }
 
 function TheDeXuat({ hd }: { hd: NonNullable<TraLoiChat['proposedAction']> }) {
+  const styles = useStyles();
   const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong'>('cho');
   const [loi, setLoi] = useState<string | null>(null);
 
@@ -335,7 +346,7 @@ function TheDeXuat({ hd }: { hd: NonNullable<TraLoiChat['proposedAction']> }) {
       {trangThai === 'xong' ? (
         <Text style={[styles.daLuu, styles.mt8]}>✅ Đã tạo.</Text>
       ) : (
-        <Pressable style={[styles.btn, styles.btnChinh, styles.mt8, trangThai === 'dang' && styles.disabled]} disabled={trangThai === 'dang'} onPress={bam}>
+        <Pressable style={[styles.btnChinh, styles.mt8, trangThai === 'dang' && styles.disabled]} disabled={trangThai === 'dang'} onPress={bam}>
           {trangThai === 'dang' ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnChinhText}>Đồng ý</Text>}
         </Pressable>
       )}
@@ -343,66 +354,44 @@ function TheDeXuat({ hd }: { hd: NonNullable<TraLoiChat['proposedAction']> }) {
   );
 }
 
-const styles = StyleSheet.create({
-  flex1: { flex: 1 },
-  page: { padding: 16, paddingBottom: 24 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  sectionTitle: { fontSize: 15, fontWeight: '600', marginBottom: 8, color: '#111' },
-  bubble: { maxWidth: '85%', padding: 12, borderRadius: 14, marginBottom: 10, fontSize: 15, lineHeight: 21, overflow: 'hidden' },
-  user: { alignSelf: 'flex-end', backgroundColor: '#2563eb', color: '#fff' },
-  ai: { alignSelf: 'flex-start', backgroundColor: '#fff', color: '#111' },
-  loi: { alignSelf: 'flex-start', backgroundColor: '#fff4f2', color: RED },
-  goiY: { marginTop: 10, gap: 8 },
-  chip: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#d1d5db' },
-  chipText: { color: '#374151', fontSize: 14 },
-  nhap: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#d1d5db', backgroundColor: '#f4f6f8' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: '#fff',
-  },
-  row: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2, gap: 8 },
-  moodCol: { width: 80, textAlign: 'right', marginTop: 0 },
-  phai: { textAlign: 'right' },
-  btn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  btnChinh: { backgroundColor: '#2563eb' },
-  btnChinhText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  btnPhu: { backgroundColor: '#eef0f3' },
-  btnPhuText: { color: '#374151', fontWeight: '600', fontSize: 16 },
-  disabled: { opacity: 0.4 },
-  khoan: { marginBottom: 12 },
-  nhan: { fontSize: 13, color: '#6b7280', marginBottom: 4 },
-  td: { fontSize: 14, color: '#111', lineHeight: 20 },
-  muted: { color: '#6b7280', fontSize: 13 },
-  neg: { color: RED },
-  verdict: {
-    alignSelf: 'flex-start',
-    color: '#fff',
-    fontWeight: '700',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 6,
-  },
-  nhac: { fontSize: 13, color: '#374151', marginBottom: 2 },
-  daLuu: { color: '#1a7f4b', fontWeight: '600' },
-  loiText: { color: RED, marginTop: 8 },
-  mt8: { marginTop: 8 },
-  mb12: { marginBottom: 12 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    flex1: { flex: 1 },
+    page: { padding: 16, paddingBottom: 24 },
+    card: k.the,
+    sectionTitle: k.tieuDe,
+    bubble: { maxWidth: '78%', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 22, marginVertical: 6 },
+    user: { alignSelf: 'flex-end', backgroundColor: m.hong, borderBottomRightRadius: 8 },
+    userText: { ...k.td, color: '#fff', fontSize: 17, lineHeight: 22 },
+    ai: { ...kinh(m), alignSelf: 'flex-start', borderBottomLeftRadius: 8 },
+    aiText: { ...k.td, fontSize: 17, lineHeight: 22 },
+    loi: { alignSelf: 'flex-start', backgroundColor: m.chiNhat, borderBottomLeftRadius: 8 },
+    loiChu: { ...k.td, color: m.chi },
+    goiY: { marginTop: 12, gap: 8 },
+    chip: { ...k.chip, alignItems: 'flex-start', paddingVertical: 10, borderRadius: 18 },
+    chipText: k.chipText,
+    nhap: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+    input: k.input,
+    row: { flexDirection: 'row', gap: 8, marginTop: 8 },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3, gap: 8 },
+    moodCol: { width: 80, textAlign: 'right', marginTop: 0 },
+    phai: { textAlign: 'right' },
+    btnNho: k.nutChinhNho,
+    btnChinh: k.nutChinh,
+    btnChinhText: k.nutChinhText,
+    btnPhu: k.nutPhu,
+    btnPhuText: k.nutPhuText,
+    disabled: k.tat,
+    khoan: { marginBottom: 12 },
+    nhan: { ...k.muted, marginBottom: 6, marginTop: 4 },
+    td: k.td,
+    muted: k.muted,
+    neg: { color: m.chi },
+    verdict: { alignSelf: 'flex-start', fontWeight: '700', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden', marginBottom: 8 },
+    nhac: { ...k.td, fontSize: 14, marginBottom: 2 },
+    daLuu: k.xong,
+    loiText: { ...k.loi },
+    mt8: { marginTop: 8 },
+    mb12: { marginBottom: 12 },
+  }),
+);

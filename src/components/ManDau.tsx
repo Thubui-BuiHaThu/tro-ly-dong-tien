@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dung_thu_ngay } from '../du_lieu';
+import { FONT_TIEU_DE, type Mau, taoStyles } from '../giao_dien';
 
 /** Màn đầu: giới thiệu, xin đồng ý xử lý dữ liệu, nút "Dùng thử ngay". */
 export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void; onMoOps: () => void; onMoDev: () => void; loiTai?: string | null }) {
   const [dongY, setDongY] = useState(false);
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
+  const styles = useStyles();
 
   const vao = async () => {
     setDang(true);
@@ -23,7 +25,9 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.logo}>🛡️</Text>
+      <View style={styles.logoO}>
+        <Text style={styles.logo}>🛡</Text>
+      </View>
       <Text style={styles.ten}>MeMe FinGuard</Text>
       <Text style={styles.slogan}>Soi ưu đãi trả góp, xem lãi thật và dòng tiền 12 tháng trước khi xuống tiền.</Text>
 
@@ -63,36 +67,29 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
   );
 }
 
-const styles = StyleSheet.create({
-  page: { padding: 20, paddingTop: 32, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  logo: { fontSize: 48, textAlign: 'center' },
-  ten: { fontSize: 28, fontWeight: '800', textAlign: 'center', color: '#111', marginTop: 4 },
-  slogan: { fontSize: 16, textAlign: 'center', color: '#374151', marginTop: 8, lineHeight: 22 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 20, gap: 8 },
-  y: { fontSize: 14, color: '#111', lineHeight: 20 },
-  dongY: { flexDirection: 'row', gap: 10, marginTop: 20, alignItems: 'flex-start' },
-  o: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: '#9ca3af',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-    backgroundColor: '#fff',
-  },
-  oOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  tick: { color: '#fff', fontWeight: '800', fontSize: 14, lineHeight: 16 },
-  dongYText: { flex: 1, fontSize: 13, color: '#374151', lineHeight: 19 },
-  canhBao: { fontSize: 13, color: '#b7791f', marginTop: 10 },
-  loi: { color: '#c0392b', marginTop: 12 },
-  nut: { backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 16 },
-  tat: { opacity: 0.4 },
-  nutText: { color: '#fff', fontWeight: '700', fontSize: 17 },
-  goiY: { color: '#6b7280', fontSize: 13, textAlign: 'center', marginTop: 8 },
-  nutDev: { marginTop: 10 },
-  nutOps: { marginTop: 24, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center', backgroundColor: '#fff' },
-  nutOpsText: { color: '#1d4ed8', fontWeight: '600', textAlign: 'center' },
-  chuY: { color: '#9ca3af', fontSize: 12, textAlign: 'center', marginTop: 20 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    page: { padding: 20, paddingTop: 40, paddingBottom: 48, maxWidth: 560, width: '100%', alignSelf: 'center' },
+    logoO: { width: 64, height: 64, borderRadius: 20, backgroundColor: m.hong, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', boxShadow: '0px 6px 18px rgba(231,45,108,0.32)' },
+    logo: { fontSize: 32, color: '#fff' },
+    ten: { ...FONT_TIEU_DE, fontSize: 34, lineHeight: 42, fontWeight: '800', textAlign: 'center', color: m.hongChu, marginTop: 12 },
+    slogan: { ...k.td, fontSize: 17, textAlign: 'center', marginTop: 6, lineHeight: 23 },
+    card: { ...k.the, marginTop: 20, gap: 8 },
+    y: { ...k.td },
+    dongY: { flexDirection: 'row', gap: 12, marginTop: 4, alignItems: 'flex-start' },
+    o: { width: 24, height: 24, borderRadius: 8, borderWidth: 2, borderColor: m.hong, alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: m.fill },
+    oOn: { backgroundColor: m.hong, borderColor: m.hong },
+    tick: { color: '#fff', fontWeight: '800', fontSize: 14, lineHeight: 16 },
+    dongYText: { ...k.muted, flex: 1, fontSize: 13, lineHeight: 19 },
+    canhBao: { ...k.canhBao, fontSize: 14 },
+    loi: { ...k.loi, marginTop: 12 },
+    nut: { ...k.nutChinh, marginTop: 4 },
+    tat: k.tat,
+    nutText: k.nutChinhText,
+    goiY: { ...k.muted, textAlign: 'center', marginTop: 8 },
+    nutDev: { marginTop: 10 },
+    nutOps: { ...k.nutPhu, marginTop: 24, paddingVertical: 10 },
+    nutOpsText: { ...k.link, textAlign: 'center' },
+    chuY: { ...k.muted, fontSize: 12, textAlign: 'center', marginTop: 20 },
+  }),
+);

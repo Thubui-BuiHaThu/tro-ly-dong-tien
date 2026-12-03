@@ -3,9 +3,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { chia_se_bao_cao } from '../api';
 import { type Kenh, NHAN_DAU_HIEU_OPS, NHAN_KENH, NHAN_KIEU, NHAN_RUI_RO, doan_kenh, tao_bao_cao } from '../ops';
+import { type Mau, taoStyles } from '../giao_dien';
 import type { DauHieu } from '../soi_uu_dai';
 
-const RED = '#c0392b';
 
 /**
  * Sau khi có kết quả soi: hỏi có chia sẻ ẩn danh cho đội chống gian lận không. Mặc định KHÔNG gửi gì;
@@ -15,6 +15,7 @@ export function TheChiaSe({ nguon, dauHieu, laiNam, onMoOps }: { nguon: string; 
   const [chon, setChon] = useState<'khong' | 'xem' | 'dang' | 'xong'>('khong');
   const [kenh, setKenh] = useState<Kenh>(() => doan_kenh(nguon));
   const [loi, setLoi] = useState<string | null>(null);
+  const styles = useStyles();
   const lai = Number.isFinite(laiNam) ? laiNam : null;
   const signals = dauHieu.map((d) => d.kind);
 
@@ -106,6 +107,7 @@ export function TheChiaSe({ nguon, dauHieu, laiNam, onMoOps }: { nguon: string; 
 }
 
 function Dong({ nhan, giaTri }: { nhan: string; giaTri: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.dong}>
       <Text style={styles.nhanDong}>{nhan}</Text>
@@ -114,31 +116,33 @@ function Dong({ nhan, giaTri }: { nhan: string; giaTri: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-  title: { fontSize: 15, fontWeight: '600', color: '#111' },
-  muted: { color: '#6b7280', fontSize: 13, marginTop: 6, lineHeight: 18 },
-  row: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  btn: { flex: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  btnChon: { backgroundColor: '#eef2ff', borderWidth: 1, borderColor: '#2563eb' },
-  btnChonText: { color: '#1d4ed8', fontWeight: '600' },
-  btnPhu: { backgroundColor: '#eef0f3' },
-  btnPhuText: { color: '#374151', fontWeight: '600' },
-  btnChinh: { backgroundColor: '#2563eb' },
-  btnChinhText: { color: '#fff', fontWeight: '600' },
-  tat: { opacity: 0.5 },
-  xemTruoc: { marginTop: 12, backgroundColor: '#f9fafb', borderRadius: 10, padding: 10 },
-  dong: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 },
-  nhanDong: { color: '#6b7280', fontSize: 13 },
-  giaTri: { color: '#111', fontSize: 13, flexShrink: 1, textAlign: 'right' },
-  nhan: { color: '#6b7280', fontSize: 13, marginTop: 8, marginBottom: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#d1d5db' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { color: '#374151', fontSize: 13 },
-  chipTextOn: { color: '#fff' },
-  noiDung: { color: '#111', fontSize: 13, lineHeight: 19 },
-  loi: { color: RED, marginTop: 8 },
-  xong: { color: '#1a7f4b', fontWeight: '600' },
-  link: { color: '#2563eb', marginTop: 8, fontWeight: '600' },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    card: k.the,
+    title: k.tieuDe,
+    muted: { ...k.muted, marginTop: 2 },
+    row: { flexDirection: 'row', gap: 8, marginTop: 12 },
+    btn: { flex: 1, minHeight: 44, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+    btnChon: { backgroundColor: m.hongNhat, borderWidth: 1, borderColor: m.hong },
+    btnChonText: { ...k.nutPhuText, color: m.hongChu },
+    btnPhu: { backgroundColor: m.fill, borderWidth: 1, borderColor: m.vach },
+    btnPhuText: k.nutPhuText,
+    btnChinh: { backgroundColor: m.hong },
+    btnChinhText: { ...k.nutPhuText, color: '#fff' },
+    tat: k.tat,
+    xemTruoc: { marginTop: 12, backgroundColor: m.fill, borderRadius: 16, padding: 12 },
+    dong: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 },
+    nhanDong: k.muted,
+    giaTri: { ...k.td, fontSize: 13, lineHeight: 18, flexShrink: 1, textAlign: 'right' },
+    nhan: { ...k.muted, marginTop: 10, marginBottom: 6 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    chip: { ...k.chip, minHeight: 36, paddingHorizontal: 12 },
+    chipOn: k.chipOn,
+    chipText: { ...k.chipText, fontSize: 13 },
+    chipTextOn: k.chipTextOn,
+    noiDung: { ...k.td, fontSize: 13, lineHeight: 19 },
+    loi: k.loi,
+    xong: k.xong,
+    link: { ...k.link, marginTop: 8 },
+  }),
+);

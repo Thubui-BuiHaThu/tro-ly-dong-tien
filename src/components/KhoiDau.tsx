@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { type KhoiDau as DuLieuKhoiDau, luu_khoi_dau } from '../du_lieu';
 import { formatVND } from '../format';
+import { FONT_TIEU_DE, type Mau, taoStyles, useGiaoDien } from '../giao_dien';
 import { CHON_SO_DU, CHON_SO_KY, CHON_THU_NHAP, CHON_TRA_NO, KHOANG_SINH_HOAT, TEN_NO, cau_tam_tinh, doc_so_tien } from '../nhap_nhanh';
 import type { PhanThieu } from '../tinh_toan';
 
@@ -25,6 +26,8 @@ export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onX
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
   const buoc = cacBuoc[i];
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
 
   const tiep = async (moi: DuLieuKhoiDau) => {
     setKq(moi);
@@ -54,7 +57,7 @@ export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onX
           giaiThich="Tiền mặt và tiền trong tài khoản, dùng làm số dư đầu kỳ của dự báo. App không giữ tiền thật."
           chon={CHON_SO_DU.map((v) => ({ nhan: trieu(v), giaTri: v }))}
           onChon={(v) => tiep({ ...kq, soDu: v })}
-          nutKhong={{ nhan: 'Không có / chưa muốn nhập', ghiChu: 'App sẽ tính từ số dư 0đ; bạn sửa lại được ở Tổng quan.', onBam: () => tiep({ ...kq, soDu: null }) }}
+          nutKhong={{ nhan: 'Không có / chưa muốn nhập', ghiChu: 'App sẽ tính từ số dư 0đ; bạn sửa lại được ở Thống kê.', onBam: () => tiep({ ...kq, soDu: null }) }}
         />
       )}
       {buoc === 'thu_nhap' && (
@@ -69,7 +72,7 @@ export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onX
       {buoc === 'no' && <BuocNo dang={dang} onXong={(no) => tiep({ ...kq, no })} />}
 
       {loi && <Text style={styles.loi}>{loi}</Text>}
-      {dang && <ActivityIndicator style={styles.mt12} />}
+      {dang && <ActivityIndicator style={styles.mt12} color={mau.hong} />}
 
       <View style={styles.hang}>
         {i > 0 && (
@@ -109,6 +112,8 @@ function BuocSoTien({
   nutKhong?: { nhan: string; ghiChu: string; onBam: () => void };
   goSan?: string;
 }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const [go, setGo] = useState(goSan);
   const so = doc_so_tien(go);
   return (
@@ -124,7 +129,7 @@ function BuocSoTien({
       </View>
       <Text style={[styles.muted, styles.mt12]}>Hoặc gõ số khác (ví dụ 8tr5, 800k):</Text>
       <View style={styles.hang}>
-        <TextInput style={styles.input} value={go} onChangeText={setGo} placeholder="8tr5" inputMode="text" />
+        <TextInput style={styles.input} value={go} onChangeText={setGo} placeholder="8tr5" placeholderTextColor={mau.phu} inputMode="text" />
         <Pressable style={[styles.nutChinh, !so && styles.tat]} disabled={!so} onPress={() => so && onChon(so)}>
           <Text style={styles.nutChinhText}>{so ? `Dùng ${formatVND(so)}` : 'Dùng số này'}</Text>
         </Pressable>
@@ -144,6 +149,7 @@ function BuocSoTien({
 
 /** Chi sinh hoạt: chọn theo khoảng thì hiện rõ số app tạm tính, kèm nút "Đúng" và "Sửa số". */
 function BuocSinhHoat({ onXong }: { onXong: (v: number, khoang: string | null) => void }) {
+  const styles = useStyles();
   const [khoang, setKhoang] = useState<{ nhan: string; giua: number } | null>(null);
   const [dangSua, setDangSua] = useState(false);
 
@@ -170,7 +176,7 @@ function BuocSinhHoat({ onXong }: { onXong: (v: number, khoang: string | null) =
   return (
     <BuocSoTien
       tieuDe={dangSua ? 'Sửa mức chi sinh hoạt ước tính' : 'Mức chi sinh hoạt ước tính mỗi tháng (không bắt buộc)'}
-      giaiThich="Ăn uống, đi lại, mua sắm hằng ngày; không gồm tiền nhà và trả nợ. Không muốn ước tính thì bấm Bỏ qua: nhập chi tiêu từng ngày ở Tổng quan, đủ 3 ngày app tự lấy trung bình."
+      giaiThich="Ăn uống, đi lại, mua sắm hằng ngày; không gồm tiền nhà và trả nợ. Không muốn ước tính thì bấm Bỏ qua: nhập chi tiêu từng ngày ở Thống kê, đủ 3 ngày app tự lấy trung bình."
       chon={dangSua ? [] : KHOANG_SINH_HOAT.map((k) => ({ nhan: k.nhan, giaTri: k.giua }))}
       goSan={dangSua && khoang ? String(khoang.giua) : ''}
       onChon={(v) => {
@@ -184,6 +190,7 @@ function BuocSinhHoat({ onXong }: { onXong: (v: number, khoang: string | null) =
 }
 
 function Chips<T extends string | number>({ cac, chon, nhan, onChon }: { cac: T[]; chon: T | null; nhan: (x: T) => string; onChon: (x: T) => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.chips}>
       {cac.map((c) => (
@@ -196,6 +203,7 @@ function Chips<T extends string | number>({ cac, chon, nhan, onChon }: { cac: T[
 }
 
 function BuocNo({ dang, onXong }: { dang: boolean; onXong: (no: DuLieuKhoiDau['no']) => void }) {
+  const styles = useStyles();
   const [ds, setDs] = useState<DuLieuKhoiDau['no']>([]);
   const [ten, setTen] = useState<string | null>(null);
   const [moiThang, setMoiThang] = useState<number | null>(null);
@@ -228,34 +236,36 @@ function BuocNo({ dang, onXong }: { dang: boolean; onXong: (no: DuLieuKhoiDau['n
         <Text style={styles.nutPhuText}>+ Thêm khoản nợ này</Text>
       </Pressable>
       <Pressable style={[styles.nutChinh, styles.mt12, dang && styles.tat]} disabled={dang} onPress={() => onXong(ds)}>
-        <Text style={styles.nutChinhText}>{ds.length ? `Lưu ${ds.length} khoản nợ và xem Tổng quan` : 'Không có nợ, xem Tổng quan'}</Text>
+        <Text style={styles.nutChinhText}>{ds.length ? `Lưu ${ds.length} khoản nợ và xem Thống kê` : 'Không có nợ, xem Thống kê'}</Text>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { padding: 20, paddingBottom: 40, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  buoc: { color: '#2563eb', fontWeight: '700', marginBottom: 8 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16 },
-  tieuDe: { fontSize: 18, fontWeight: '800', color: '#111' },
-  muted: { color: '#6b7280', fontSize: 13, marginTop: 6, lineHeight: 18 },
-  nhan: { fontSize: 13, fontWeight: '700', color: '#374151', marginTop: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  chip: { borderWidth: 1, borderColor: '#93c5fd', borderRadius: 999, paddingVertical: 9, paddingHorizontal: 14, backgroundColor: '#eff6ff' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { color: '#1d4ed8', fontWeight: '600' },
-  chipTextOn: { color: '#fff' },
-  hang: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
-  input: { flex: 1, minWidth: 120, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  nutChinh: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 11, paddingHorizontal: 14, alignItems: 'center' },
-  nutChinhText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
-  nutPhu: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', backgroundColor: '#fff' },
-  nutPhuText: { color: '#374151', fontWeight: '600' },
-  link: { color: '#2563eb', marginTop: 16, textAlign: 'center' },
-  tamTinh: { fontSize: 16, fontWeight: '700', color: '#1e3a8a', marginTop: 10, lineHeight: 22 },
-  daThem: { color: '#15803d', marginTop: 6, fontWeight: '600' },
-  loi: { color: '#c0392b', marginTop: 8 },
-  tat: { opacity: 0.5 },
-  mt12: { marginTop: 12 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    page: { padding: 20, paddingTop: 28, paddingBottom: 48, maxWidth: 560, width: '100%', alignSelf: 'center' },
+    buoc: { ...FONT_TIEU_DE, color: m.hongChu, fontWeight: '700', fontSize: 15, marginBottom: 10, marginLeft: 4 },
+    card: k.the,
+    tieuDe: { ...FONT_TIEU_DE, fontSize: 22, lineHeight: 28, fontWeight: '800', color: m.hongChu },
+    muted: { ...k.muted, marginTop: 6 },
+    nhan: { ...k.muted, fontWeight: '700', marginTop: 10 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    chip: k.chip,
+    chipOn: k.chipOn,
+    chipText: k.chipText,
+    chipTextOn: k.chipTextOn,
+    hang: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
+    input: { ...k.input, flex: 1, minWidth: 120 },
+    nutChinh: k.nutChinhNho,
+    nutChinhText: { ...k.nutChinhText, fontSize: 15 },
+    nutPhu: k.nutPhu,
+    nutPhuText: k.nutPhuText,
+    link: { ...k.link, marginTop: 16, textAlign: 'center', paddingVertical: 8 },
+    tamTinh: { ...k.td, fontSize: 17, fontWeight: '700', color: m.hongChu, marginTop: 10, lineHeight: 23 },
+    daThem: { ...k.xong, marginTop: 6 },
+    loi: k.loi,
+    tat: k.tat,
+    mt12: { marginTop: 12 },
+  }),
+);

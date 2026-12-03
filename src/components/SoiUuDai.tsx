@@ -1,9 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type KetQuaDoc, doc_uu_dai, dong_y, ghi_bao_dong, giai_thich } from '../api';
 import { formatCacSoDu, formatSo, formatSoDu, formatSoTien, formatVND } from '../format';
+import { FONT_TIEU_DE, type Mau, type MucMau, mauMuc, taoStyles, useGiaoDien } from '../giao_dien';
 import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import {
   type CachTinhLai,
@@ -39,15 +40,20 @@ import { cac_thang_xau } from '../tro_ly';
 import { TheChiaSe } from './TheChiaSe';
 
 const VI_DU = 'Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng';
-const RED = '#c0392b';
-const MAU_KET_LUAN: Record<KetLuan, string> = { buy: '#1a7f4b', consider: '#b7791f', not_yet: RED };
+const MAU_KET_LUAN: Record<KetLuan, MucMau> = { buy: 'thu', consider: 'vang', not_yet: 'chi' };
 const NHAN_CACH_TINH: Record<CachTinhLai, string> = {
   none: 'Không lãi',
   flat: 'Trên gốc ban đầu',
   reducing: 'Dư nợ giảm dần',
 };
 
-type Anh = { base64: string; mimeType: string; uri: string };
+type Anh = { base64: string; mimeType: string; uri: string; ten?: string };
+
+/** Data URL → base64 + kiểu ảnh; null nếu không phải ảnh. */
+const tach_data_url = (uri: string) => {
+  const m = uri.match(/^data:(image\/[^;]+);base64,(.*)$/);
+  return m ? { mimeType: m[1], base64: m[2] } : null;
+};
 
 export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?: () => void; onNhapNhanh: (thieu: PhanThieu[]) => void }) {
   const [chu, setChu] = useState('');
@@ -58,6 +64,58 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
   const [doc, setDoc] = useState<KetQuaDoc | null>(null);
   const [uuDai, setUuDai] = useState<UuDaiNhap | null>(null);
   const [daXacNhan, setDaXacNhan] = useState<UuDai | null>(null);
+  const [keo, setKeo] = useState(false);
+  const vungTha = useRef<ComponentRef<typeof View>>(null);
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
+
+  // Web: kéo thả ảnh vào khung tải ảnh.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = vungTha.current as unknown as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    const vao = (e: DragEvent) => {
+      e.preventDefault();
+      setKeo(true);
+    };
+    const ra = (e: DragEvent) => {
+      e.preventDefault();
+      setKeo(false);
+    };
+    const tha = (e: DragEvent) => {
+      e.preventDefault();
+      setKeo(false);
+      const f = e.dataTransfer?.files?.[0];
+      if (!f) return;
+      if (!f.type.startsWith('image/')) {
+        setLoi('Tệp này không phải ảnh. Bạn thả ảnh PNG hoặc JPG nhé.');
+        return;
+      }
+      const r = new FileReader();
+      r.onload = () => {
+        const uri = String(r.result);
+        const d = tach_data_url(uri);
+        if (!d) return setLoi('Không đọc được ảnh này. Bạn thử ảnh khác nhé.');
+        setDoc(null);
+        setUuDai(null);
+        setDaXacNhan(null);
+        setLoi(null);
+        setTraLoi('');
+        setAnh({ ...d, uri, ten: f.name });
+      };
+      r.readAsDataURL(f);
+    };
+    el.addEventListener('dragenter', vao);
+    el.addEventListener('dragover', vao);
+    el.addEventListener('dragleave', ra);
+    el.addEventListener('drop', tha);
+    return () => {
+      el.removeEventListener('dragenter', vao);
+      el.removeEventListener('dragover', vao);
+      el.removeEventListener('dragleave', ra);
+      el.removeEventListener('drop', tha);
+    };
+  }, []);
 
   const batDauLai = () => {
     setDoc(null);
@@ -73,14 +131,14 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
     if (kq.canceled || !kq.assets?.[0]) return;
     const a = kq.assets[0];
     // Trên web base64 có thể trống; khi đó uri là data URL.
-    const tuUri = a.uri.match(/^data:([^;]+);base64,(.*)$/);
-    const base64 = a.base64 ?? tuUri?.[2];
+    const tuUri = tach_data_url(a.uri);
+    const base64 = a.base64 ?? tuUri?.base64;
     if (!base64) {
       setLoi('Không đọc được ảnh này. Bạn thử ảnh khác nhé.');
       return;
     }
     batDauLai();
-    setAnh({ base64, mimeType: a.mimeType ?? tuUri?.[1] ?? 'image/jpeg', uri: a.uri });
+    setAnh({ base64, mimeType: a.mimeType ?? tuUri?.mimeType ?? 'image/jpeg', uri: a.uri, ten: a.fileName ?? undefined });
   };
 
   const gui = async () => {
@@ -108,10 +166,6 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
 
   return (
     <ScrollView style={styles.flex1} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <Text style={styles.subtitle}>
-        Dán quảng cáo trả góp, tin nhắn cho vay, hoặc gửi ảnh chụp. AI đọc số, code tính lãi thật trên dòng tiền của
-        bạn.
-      </Text>
       {phan_thieu(hoSo).length > 0 && (
         <View style={[styles.card, styles.goiYTrong]}>
           <Text style={styles.goiYTrongText}>
@@ -122,34 +176,57 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
       )}
 
       <View style={styles.card}>
+        <Text style={styles.cardTitle}>Dán quảng cáo hoặc chụp ảnh ưu đãi</Text>
+        <Text style={[styles.muted, styles.mb12]}>
+          Biết ngay lãi thật theo năm và dấu hiệu lừa đảo trước khi xuống tiền. AI đọc số, code tính lãi thật trên dòng tiền của bạn.
+        </Text>
         <TextInput
           style={[styles.input, styles.multiline]}
           multiline
+          aria-label="Nội dung quảng cáo"
           placeholder={`Ví dụ: ${VI_DU}`}
+          placeholderTextColor={mau.phu}
           value={chu}
           onChangeText={setChu}
         />
-        {anh && (
-          <View style={styles.anhRow}>
-            <Image source={{ uri: anh.uri }} style={styles.anh} />
-            <Pressable onPress={() => setAnh(null)}>
-              <Text style={styles.link}>Bỏ ảnh</Text>
-            </Pressable>
-          </View>
-        )}
-        <View style={styles.row}>
-          <Pressable style={[styles.btn, styles.btnPhu]} onPress={chonAnh}>
-            <Text style={styles.btnPhuText}>📷 Chọn ảnh</Text>
-          </Pressable>
-          {!chu && !anh && (
-            <Pressable style={[styles.btn, styles.btnPhu]} onPress={() => setChu(VI_DU)}>
-              <Text style={styles.btnPhuText}>Dùng ví dụ</Text>
-            </Pressable>
+        <Pressable
+          ref={vungTha}
+          role="button"
+          aria-label="Tải ảnh quảng cáo lên"
+          style={[styles.upload, keo && styles.uploadKeo]}
+          onPress={chonAnh}
+        >
+          {anh ? (
+            <View style={styles.anhRow}>
+              <Image source={{ uri: anh.uri }} style={styles.anh} accessibilityLabel="Ảnh đã chọn" />
+              <View style={styles.flex1}>
+                <Text style={styles.uploadTitle}>Đã chọn 1 ảnh</Text>
+                <Text style={styles.uploadSub} numberOfLines={1}>
+                  {anh.ten ?? 'Chạm để chọn ảnh khác'}
+                </Text>
+              </View>
+              <Pressable onPress={() => setAnh(null)} style={styles.nutBo} role="button">
+                <Text style={styles.link}>Bỏ</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.giua}>
+              <Text style={styles.uploadIcon}>🖼️</Text>
+              <Text style={styles.uploadTitle}>Tải ảnh quảng cáo lên</Text>
+              <Text style={styles.uploadSub}>
+                {Platform.OS === 'web' ? 'Chạm hoặc kéo thả ảnh vào đây · PNG, JPG' : 'Chạm để chọn ảnh từ thư viện · PNG, JPG'}
+              </Text>
+            </View>
           )}
-          <Pressable style={[styles.btn, styles.btnChinh, styles.flex1]} onPress={gui} disabled={dangDoc}>
-            {dangDoc ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnChinhText}>Soi ưu đãi</Text>}
+        </Pressable>
+        <Pressable style={[styles.btnChinh, styles.mt12, dangDoc && styles.disabled]} onPress={gui} disabled={dangDoc}>
+          {dangDoc ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnChinhText}>Kiểm tra ngay</Text>}
+        </Pressable>
+        {!chu && !anh && (
+          <Pressable onPress={() => setChu(VI_DU)} style={styles.viDu}>
+            <Text style={styles.link}>Chưa có quảng cáo? Dùng ví dụ</Text>
           </Pressable>
-        </View>
+        )}
         {loi && <Text style={styles.loi}>{loi}</Text>}
       </View>
 
@@ -162,8 +239,8 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
           <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} laiNam={null} />
           <DanhSachDauHieu dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} />
           <Text style={[styles.ai, styles.mt12]}>🤖 {doc.question}</Text>
-          <TextInput style={styles.input} placeholder="Trả lời ở đây" value={traLoi} onChangeText={setTraLoi} />
-          <Pressable style={[styles.btn, styles.btnChinh]} onPress={gui} disabled={dangDoc || !traLoi.trim()}>
+          <TextInput style={styles.input} placeholder="Trả lời ở đây" placeholderTextColor={mau.phu} value={traLoi} onChangeText={setTraLoi} />
+          <Pressable style={[styles.btnChinh, styles.mt8, (dangDoc || !traLoi.trim()) && styles.disabled]} onPress={gui} disabled={dangDoc || !traLoi.trim()}>
             <Text style={styles.btnChinhText}>Gửi trả lời</Text>
           </Pressable>
           <Pressable onPress={() => setDoc({ ...doc, status: 'ok' })}>
@@ -218,6 +295,8 @@ function TheXacNhan({
   monthlyStated: number;
   onXacNhan: () => void;
 }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const [laiText, setLaiText] = useState(uuDai.interestRate === null ? '' : formatSo(uuDai.interestRate * 100, 2).replace(/,00$/, ''));
   const [moiThangText, setMoiThangText] = useState('');
   const loiNhap = kiem_tra_uu_dai(uuDai);
@@ -251,6 +330,7 @@ function TheXacNhan({
           inputMode="decimal"
           value={laiText}
           placeholder="Chưa rõ, quảng cáo không ghi"
+          placeholderTextColor={mau.phu}
           onChangeText={(t) => {
             setLaiText(t);
             setMoiThangText('');
@@ -316,7 +396,7 @@ function TheXacNhan({
         <Text style={styles.muted}>Quảng cáo ghi trả mỗi tháng: {formatVND(monthlyStated)}</Text>
       )}
       {loiNhap && <Text style={styles.loi}>{loiNhap}</Text>}
-      <Pressable style={[styles.btn, styles.btnChinh, styles.mt12, !!loiNhap && styles.disabled]} disabled={!!loiNhap} onPress={onXacNhan}>
+      <Pressable style={[styles.btnChinh, styles.mt12, !!loiNhap && styles.disabled]} disabled={!!loiNhap} onPress={onXacNhan}>
         <Text style={styles.btnChinhText}>Đúng rồi, tính giúp mình</Text>
       </Pressable>
     </View>
@@ -324,6 +404,7 @@ function TheXacNhan({
 }
 
 function O({ nhan, children }: { nhan: string; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.o}>
       <Text style={styles.nhan}>{nhan}</Text>
@@ -351,6 +432,8 @@ function KetQua({
   onSua: () => void;
   onNhapNhanh: (thieu: PhanThieu[]) => void;
 }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const pt = useMemo(() => phan_tich(hoSo, uuDai), [hoSo, uuDai]);
   const v = pt.ketQua.verdict;
   // Thiếu thu nhập hoặc chi sinh hoạt: chỉ hiện lãi thật và dấu hiệu, không kết luận theo dòng tiền.
@@ -391,10 +474,11 @@ function KetQua({
             <Text style={styles.link}>Sửa số</Text>
           </Pressable>
         </View>
-        {duDuLieu && <Text style={[styles.verdict, { backgroundColor: MAU_KET_LUAN[v] }]}>{NHAN_KET_LUAN[v]}</Text>}
+        <Text style={styles.muted}>Lãi thật theo năm</Text>
+        <Text style={styles.soLon}>khoảng {Math.round(pt.laiNam * 100)}%/năm</Text>
+        {duDuLieu && <Text style={[styles.verdict, mauMuc(mau, MAU_KET_LUAN[v])]}>{NHAN_KET_LUAN[v]}</Text>}
         <Dong nhan="Trả mỗi tháng" giaTri={formatVND(pt.moiThang)} />
         <Dong nhan="Tốn thêm so với giá" giaTri={formatVND(pt.tonThem)} />
-        <Dong nhan="Lãi thật ước tính" giaTri={`khoảng ${Math.round(pt.laiNam * 100)}%/năm`} dam />
         <HaiNhan dauHieu={dauHieu} laiNam={pt.laiNam} />
         {uuDai.promises.length > 0 && <Text style={styles.muted}>Quảng cáo hứa: {uuDai.promises.join(', ')}</Text>}
 
@@ -452,6 +536,7 @@ function KetQua({
 }
 
 function DanhSachDauHieu({ dauHieu }: { dauHieu: DauHieu[] }) {
+  const styles = useStyles();
   if (!dauHieu.length) return null;
   return (
     <View style={[styles.card, styles.canhBao]}>
@@ -467,6 +552,7 @@ function DanhSachDauHieu({ dauHieu }: { dauHieu: DauHieu[] }) {
 }
 
 function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.rowBetween}>
       <Text style={styles.td}>{nhan}</Text>
@@ -476,17 +562,19 @@ function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boole
 }
 
 /** Số liệu code đã tính, gửi cho AI để giải thích (AI không được tự tính thêm). */
-const MAU_MUC: Record<MucRuiRo | MucChiPhiVay, string> = { thap: '#15803d', trung_binh: '#b45309', cao: '#b91c1c' };
+const MAU_MUC: Record<MucRuiRo | MucChiPhiVay, MucMau> = { thap: 'thu', trung_binh: 'vang', cao: 'chi' };
 
 /** Hai nhãn riêng: Nguy cơ lừa đảo (dấu hiệu, như trước) và Chi phí vay (lãi năm thật, ngưỡng do đội đặt). */
 function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | null }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const n = hai_nhan(dauHieu.map((d) => d.kind), laiNam);
   return (
     <View style={styles.mt12}>
       <View style={styles.haiNhan}>
         <View style={styles.nhanO}>
           <Text style={styles.nhanTieuDe}>Nguy cơ lừa đảo</Text>
-          <Text style={[styles.nhanGiaTri, { backgroundColor: MAU_MUC[n.luaDao.muc] }]}>{n.luaDao.nhan}</Text>
+          <Text style={[styles.nhanGiaTri, mauMuc(mau, MAU_MUC[n.luaDao.muc])]}>{n.luaDao.nhan}</Text>
           <Text style={styles.nhanChu}>
             Theo dấu hiệu: đòi phí trước, hỏi OTP/mật khẩu, link lạ, lãi bất thường (điểm {n.luaDao.diem}).
           </Text>
@@ -494,7 +582,7 @@ function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | nul
         <View style={styles.nhanO}>
           <Text style={styles.nhanTieuDe}>Chi phí vay</Text>
           {n.chiPhi ? (
-            <Text style={[styles.nhanGiaTri, { backgroundColor: MAU_MUC[n.chiPhi.muc] }]}>{n.chiPhi.nhan}</Text>
+            <Text style={[styles.nhanGiaTri, mauMuc(mau, MAU_MUC[n.chiPhi.muc])]}>{n.chiPhi.nhan}</Text>
           ) : (
             <Text style={[styles.nhanGiaTri, styles.nhanXam]}>Chưa rõ</Text>
           )}
@@ -569,6 +657,8 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean
 }
 
 function GiaiThich({ uuDai, pt, dauHieu, duDuLieu, soDuDau }: { uuDai: UuDai; pt: PhanTich; dauHieu: DauHieu[]; duDuLieu: boolean; soDuDau: number }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const [kq, setKq] = useState<{ explanation: string; alternatives: string[] } | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [dang, setDang] = useState(false);
@@ -592,7 +682,7 @@ function GiaiThich({ uuDai, pt, dauHieu, duDuLieu, soDuDau }: { uuDai: UuDai; pt
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle}>🤖 Trợ lý giải thích</Text>
-      {dang && <ActivityIndicator />}
+      {dang && <ActivityIndicator color={mau.hong} />}
       {loi && (
         <>
           <Text style={styles.loi}>{loi}</Text>
@@ -619,6 +709,8 @@ function GiaiThich({ uuDai, pt, dauHieu, duDuLieu, soDuDau }: { uuDai: UuDai; pt
 }
 
 function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich }) {
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
   const [ngayText, setNgayText] = useState('');
   const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong'>('cho');
   const [loi, setLoi] = useState<string | null>(null);
@@ -678,6 +770,7 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
           style={styles.input}
           inputMode="numeric"
           placeholder="Ví dụ 5"
+          placeholderTextColor={mau.phu}
           value={ngayText}
           onChangeText={(t) => setNgayText(t.replace(/\D/g, '').slice(0, 2))}
         />
@@ -695,7 +788,7 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
       <Text style={[styles.muted, styles.mt8]}>App chỉ lưu khi bạn bấm Đồng ý.</Text>
       {loi && <Text style={styles.loi}>{loi}</Text>}
       <Pressable
-        style={[styles.btn, styles.btnChinh, styles.mt12, (!coGi || trangThai === 'dang') && styles.disabled]}
+        style={[styles.btnChinh, styles.mt12, (!coGi || trangThai === 'dang') && styles.disabled]}
         disabled={!coGi || trangThai === 'dang'}
         onPress={bam}
       >
@@ -705,95 +798,76 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
   );
 }
 
-const styles = StyleSheet.create({
-  goiYTrong: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
-  goiYTrongText: { fontSize: 13, color: '#1e3a8a', lineHeight: 19 },
-  moiNhap: { marginTop: 12, borderRadius: 10, padding: 12 },
-  nutMoiNhap: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', marginTop: 10 },
-  nutMoiNhapText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
-  haiNhan: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  nhanO: { flex: 1, minWidth: 150, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, padding: 10 },
-  nhanTieuDe: { fontSize: 12, fontWeight: '700', color: '#6b7280', textTransform: 'uppercase' },
-  nhanGiaTri: { alignSelf: 'flex-start', color: '#fff', fontWeight: '800', fontSize: 15, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginTop: 4 },
-  nhanXam: { backgroundColor: '#9ca3af' },
-  nhacGiayPhep: { fontSize: 13, color: '#1e3a8a', marginTop: 8, lineHeight: 19 },
-  nhanChu: { fontSize: 12, color: '#374151', marginTop: 4, lineHeight: 17 },
-  baoDong: { backgroundColor: '#fdecea', borderWidth: 1, borderColor: '#f5b7b1' },
-  baoDongTitle: { fontSize: 15, fontWeight: '700', color: '#922b21', marginBottom: 6 },
-  baoDongText: { fontSize: 14, color: '#5b1a14', lineHeight: 20, marginBottom: 4 },
-  flex1: { flex: 1 },
-  page: { padding: 16, paddingBottom: 40 },
-  subtitle: { color: '#6b7280', fontSize: 14, marginBottom: 14, lineHeight: 20 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 8, color: '#111' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: '#fff',
-  },
-  multiline: { minHeight: 90, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, gap: 8 },
-  btn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  btnChinh: { backgroundColor: '#2563eb' },
-  btnChinhText: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  btnPhu: { backgroundColor: '#eef0f3' },
-  btnPhuText: { color: '#374151', fontWeight: '600', fontSize: 15 },
-  disabled: { opacity: 0.4 },
-  link: { color: '#2563eb', fontWeight: '600' },
-  loi: { color: RED, marginTop: 10, fontSize: 14 },
-  ai: { fontSize: 15, color: '#111', lineHeight: 22 },
-  anhRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
-  anh: { width: 72, height: 72, borderRadius: 8, backgroundColor: '#eee' },
-  o: { marginBottom: 10 },
-  nhan: { fontSize: 13, color: '#6b7280', marginBottom: 4 },
-  chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: '#d1d5db' },
-  chipOn: { backgroundColor: '#111', borderColor: '#111' },
-  chipText: { color: '#374151', fontSize: 14 },
-  chipTextOn: { color: '#fff' },
-  muted: { color: '#6b7280', fontSize: 13, marginTop: 4 },
-  verdict: {
-    alignSelf: 'flex-start',
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  canhBao: { backgroundColor: '#fff4f2', borderWidth: 1, borderColor: '#f5c2bb' },
-  canhBaoTitle: { fontSize: 16, fontWeight: '700', color: RED, marginBottom: 6 },
-  canhBaoText: { fontSize: 14, color: '#111', marginBottom: 4 },
-  xong: { backgroundColor: '#f0faf4' },
-  tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 6 },
-  thead: { borderBottomWidth: 1, borderBottomColor: '#d1d5db', paddingTop: 0 },
-  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb' },
-  th: { fontSize: 12, fontWeight: '600', color: '#6b7280' },
-  td: { fontSize: 14, color: '#111', lineHeight: 20 },
-  num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
-  bold: { fontWeight: '600' },
-  neg: { color: RED },
-  colThang: { width: 40 },
-  colTien: { flex: 1, textAlign: 'right' },
-  colMood: { width: 130, paddingLeft: 6 },
-  nhac: { fontSize: 13, color: '#374151', marginBottom: 2 },
-  mt8: { marginTop: 8 },
-  mt12: { marginTop: 12 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    goiYTrong: { backgroundColor: m.hongNhat },
+    goiYTrongText: { ...k.td, fontSize: 14, lineHeight: 20, color: m.hongChu },
+    moiNhap: { marginTop: 12, borderRadius: 16, padding: 14 },
+    nutMoiNhap: { ...k.nutChinhNho, marginTop: 10 },
+    nutMoiNhapText: { ...k.nutChinhText, fontSize: 15 },
+    haiNhan: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+    nhanO: { flex: 1, minWidth: 150, backgroundColor: m.fill, borderRadius: 16, padding: 12 },
+    nhanTieuDe: { ...k.muted, fontSize: 12, fontWeight: '700' },
+    nhanGiaTri: { alignSelf: 'flex-start', fontWeight: '700', fontSize: 15, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', marginTop: 6 },
+    nhanXam: { backgroundColor: m.fill, color: m.phu },
+    nhacGiayPhep: { ...k.td, fontSize: 14, marginTop: 8, lineHeight: 20 },
+    nhanChu: { ...k.muted, fontSize: 12, marginTop: 6, lineHeight: 17 },
+    baoDong: { backgroundColor: m.hongNhat },
+    baoDongTitle: { ...FONT_TIEU_DE, fontSize: 17, lineHeight: 23, fontWeight: '700', color: m.hongChu, marginBottom: 6 },
+    baoDongText: { ...k.td, marginBottom: 4 },
+    flex1: { flex: 1 },
+    page: { padding: 16, paddingBottom: 48 },
+    card: k.the,
+    cardTitle: { ...k.tieuDe, marginBottom: 4 },
+    sectionTitle: { ...k.tieuDe, flexShrink: 1 },
+    soLon: { ...k.soLon, marginBottom: 10 },
+    input: k.input,
+    multiline: { minHeight: 104, textAlignVertical: 'top' },
+    upload: { marginTop: 12, minHeight: 112, padding: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: m.hong, borderRadius: 20, backgroundColor: m.hongNhat, alignItems: 'stretch', justifyContent: 'center' },
+    uploadKeo: { backgroundColor: m.hongDam },
+    giua: { alignItems: 'center' },
+    uploadIcon: { fontSize: 30, lineHeight: 36 },
+    uploadTitle: { ...FONT_TIEU_DE, fontSize: 17, lineHeight: 24, fontWeight: '700', color: m.hongChu },
+    uploadSub: { ...k.muted, textAlign: 'auto' },
+    nutBo: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    viDu: { alignSelf: 'center', paddingVertical: 10 },
+    row: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, gap: 8 },
+    btnChinh: k.nutChinh,
+    btnChinhText: k.nutChinhText,
+    disabled: k.tat,
+    link: k.link,
+    loi: { ...k.loi, marginTop: 10 },
+    ai: { ...k.td, fontSize: 16, lineHeight: 23 },
+    anhRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    anh: { width: 64, height: 64, borderRadius: 14, backgroundColor: m.fill },
+    o: { marginBottom: 12 },
+    nhan: { ...k.muted, marginBottom: 6 },
+    chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+    chip: k.chip,
+    chipOn: k.chipOn,
+    chipText: k.chipText,
+    chipTextOn: k.chipTextOn,
+    muted: { ...k.muted, marginTop: 4 },
+    mb12: { marginBottom: 12 },
+    verdict: { alignSelf: 'flex-start', fontWeight: '700', fontSize: 16, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, overflow: 'hidden', marginBottom: 8 },
+    canhBao: { backgroundColor: m.hongNhat },
+    canhBaoTitle: { ...FONT_TIEU_DE, fontSize: 17, lineHeight: 23, fontWeight: '700', color: m.hongChu, marginBottom: 6 },
+    canhBaoText: { ...k.td, marginBottom: 4 },
+    xong: { backgroundColor: m.thuNhat },
+    tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 6 },
+    thead: { borderBottomWidth: 1, borderBottomColor: m.vach, paddingTop: 0 },
+    rowLine: k.vach,
+    th: { ...k.muted, fontSize: 12, fontWeight: '600' },
+    td: k.td,
+    num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
+    bold: { fontWeight: '700' },
+    neg: { color: m.chi },
+    colThang: { width: 72 },
+    colTien: { flex: 1, textAlign: 'right' },
+    colMood: { width: 130, paddingLeft: 6 },
+    nhac: { ...k.td, fontSize: 14, marginBottom: 2 },
+    mt8: { marginTop: 8 },
+    mt12: { marginTop: 12 },
+  }),
+);

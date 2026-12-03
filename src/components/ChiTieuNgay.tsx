@@ -16,12 +16,11 @@ import {
   tong_sau_khi_luu,
 } from '../chi_ngay';
 import { formatVND } from '../format';
+import { type Mau, taoStyles } from '../giao_dien';
 import { doc_so_tien } from '../nhap_nhanh';
 import type { ThayDoi } from '../thay_doi';
 import type { HoSo } from '../tinh_toan';
 
-const RED = '#c0392b';
-const XANH = '#1a7f4b';
 const CHON_TIEN = [30_000, 50_000, 100_000, 200_000];
 
 type LuuThayDoi = (td: ThayDoi) => Promise<void>;
@@ -31,10 +30,11 @@ const ten_ngay = (homNay: Date, ngay: string) =>
 
 /** Thẻ đầu Tổng quan. Mọi số tính lại ngay từ hồ sơ gốc mỗi lần nhập. */
 export function TheHomNay({ hoSoGoc, coBang, onThayDoi }: { hoSoGoc: HoSo; coBang: boolean; onThayDoi: LuuThayDoi }) {
+  const styles = useStyles();
   const homNay = new Date();
   const h = hom_nay(hoSoGoc, homNay);
   return (
-    <View style={[styles.card, h.canhBao ? styles.canhBaoCard : styles.homNayCard]}>
+    <View style={styles.card}>
       {h.conTieuDuoc !== null ? (
         <>
           <Text style={styles.nhanNho}>Hôm nay bạn còn tiêu được</Text>
@@ -54,7 +54,7 @@ export function TheHomNay({ hoSoGoc, coBang, onThayDoi }: { hoSoGoc: HoSo; coBan
           </Text>
         </>
       )}
-      {h.canhBao && <Text style={styles.canhBao}>⚠️ {cau_canh_bao(h.canhBao, homNay)}</Text>}
+      {h.canhBao && <Text style={styles.canhBao}>{cau_canh_bao(h.canhBao, homNay)}</Text>}
       {coBang ? (
         <NhapNhanh hoSoGoc={hoSoGoc} homNay={homNay} onThayDoi={onThayDoi} />
       ) : (
@@ -66,6 +66,7 @@ export function TheHomNay({ hoSoGoc, coBang, onThayDoi }: { hoSoGoc: HoSo; coBan
 
 /** Nhập nhanh: chọn ngày + số tiền → thẻ xác nhận (đã nhập bao nhiêu, tổng sau khi lưu) → Xác nhận mới lưu. */
 function NhapNhanh({ hoSoGoc, homNay, onThayDoi }: { hoSoGoc: HoSo; homNay: Date; onThayDoi: LuuThayDoi }) {
+  const styles = useStyles();
   const [truoc, setTruoc] = useState(0);
   const [go, setGo] = useState('');
   const [cho, setCho] = useState<number | null>(null);
@@ -132,7 +133,7 @@ function NhapNhanh({ hoSoGoc, homNay, onThayDoi }: { hoSoGoc: HoSo; homNay: Date
         ))}
       </View>
       <View style={styles.hang}>
-        <TextInput style={styles.input} placeholder="Số khác, ví dụ 120k" value={go} onChangeText={setGo} />
+        <TextInput style={styles.input} placeholder="Số khác, ví dụ 120k" value={go} onChangeText={setGo} aria-label="Số khác" />
         <Pressable style={[styles.nutChinh, so === null && styles.tat]} disabled={so === null} onPress={() => so !== null && setCho(so)}>
           <Text style={styles.nutChinhText}>Tiếp</Text>
         </Pressable>
@@ -157,6 +158,7 @@ export function TheChiSinhHoat({
   onThayDoi: LuuThayDoi;
   onKhaiUocTinh: () => void;
 }) {
+  const styles = useStyles();
   const homNay = new Date();
   const [dangSua, setDangSua] = useState<string | null>(null);
   const [xemHet, setXemHet] = useState(false);
@@ -241,6 +243,7 @@ export function TheChiSinhHoat({
 
 /** Sửa tổng chi của một ngày (đã có) hoặc nhập bù ngày quên; bấm Lưu là xác nhận. null = xóa ngày đó. */
 function SuaNgay({ ngay, giaTri, onLuu, onHuy }: { ngay: string; giaTri: number | null; onLuu: (v: number | null) => Promise<void>; onHuy: () => void }) {
+  const styles = useStyles();
   const [go, setGo] = useState(giaTri !== null ? String(giaTri) : '');
   const [loi, setLoi] = useState<string | null>(null);
   const [dang, setDang] = useState(false);
@@ -277,42 +280,42 @@ function SuaNgay({ ngay, giaTri, onLuu, onHuy }: { ngay: string; giaTri: number 
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 12 },
-  homNayCard: { borderWidth: 1, borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' },
-  canhBaoCard: { borderWidth: 1, borderColor: '#fecaca', backgroundColor: '#fff7f5' },
-  sectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 8, color: '#111' },
-  nhanNho: { fontSize: 13, color: '#6b7280', fontWeight: '600' },
-  soLon: { fontSize: 28, fontWeight: '800', color: XANH, marginVertical: 2 },
-  td: { fontSize: 14, color: '#111', lineHeight: 20 },
-  dam: { fontWeight: '700' },
-  muted: { color: '#6b7280', fontSize: 12, marginTop: 4, lineHeight: 17 },
-  neg: { color: RED },
-  canhBao: { color: RED, fontSize: 14, fontWeight: '600', marginTop: 8, lineHeight: 20 },
-  loi: { color: RED, fontSize: 12, marginTop: 6 },
-  daLuu: { color: XANH, fontWeight: '600', marginTop: 6 },
-  nhap: { marginTop: 12, gap: 8 },
-  xacNhan: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#d1d5db' },
-  hang: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6, alignItems: 'center' },
-  hangGiua: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: '#d1d5db', backgroundColor: '#fff' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { color: '#374151', fontSize: 14 },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
-  input: { flex: 1, minWidth: 110, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, backgroundColor: '#fff' },
-  nutChinh: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  nutChinhText: { color: '#fff', fontWeight: '700' },
-  nutPhu: { backgroundColor: '#eef0f3', borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  nutPhuText: { color: '#374151', fontWeight: '600' },
-  tat: { opacity: 0.5 },
-  link: { color: '#2563eb', fontWeight: '600', fontSize: 13, marginTop: 6 },
-  the: { fontSize: 12, paddingVertical: 3, paddingHorizontal: 8, borderRadius: 8, overflow: 'hidden' },
-  theThat: { backgroundColor: '#dcfce7', color: '#166534' },
-  theUoc: { backgroundColor: '#f3f4f6', color: '#6b7280', fontStyle: 'italic' },
-  mt12: { marginTop: 12 },
-  dongNgay: { paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb' },
-  colNgay: { width: 110 },
-  so: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  nghieng: { fontStyle: 'italic', color: '#6b7280' },
-  suaNgay: { paddingTop: 6 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    card: k.the,
+    sectionTitle: k.tieuDe,
+    nhanNho: k.muted,
+    soLon: { ...k.soLon, marginVertical: 2 },
+    td: k.td,
+    dam: { fontWeight: '700' },
+    muted: { ...k.muted, marginTop: 4 },
+    neg: { color: m.chi },
+    canhBao: k.canhBao,
+    loi: { ...k.loi, fontSize: 13, marginTop: 6 },
+    daLuu: { ...k.xong, marginTop: 8 },
+    nhap: { marginTop: 12 },
+    xacNhan: { marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: m.fill, borderWidth: 1, borderColor: m.vach },
+    hang: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, alignItems: 'center' },
+    hangGiua: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    chip: k.chip,
+    chipOn: k.chipOn,
+    chipText: k.chipText,
+    chipTextOn: k.chipTextOn,
+    input: { ...k.input, flex: 1, minWidth: 110 },
+    nutChinh: k.nutChinhNho,
+    nutChinhText: { ...k.nutChinhText, fontSize: 15 },
+    nutPhu: k.nutPhu,
+    nutPhuText: k.nutPhuText,
+    tat: k.tat,
+    link: { ...k.link, fontSize: 14, marginTop: 6, paddingVertical: 4 },
+    the: { fontSize: 12, fontWeight: '600', paddingVertical: 3, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden' },
+    theThat: { backgroundColor: m.thuNhat, color: m.thu },
+    theUoc: { backgroundColor: m.fill, color: m.phu, fontStyle: 'italic' },
+    mt12: { marginTop: 12 },
+    dongNgay: { paddingVertical: 8, ...k.vach },
+    colNgay: { width: 110 },
+    so: { flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
+    nghieng: { fontStyle: 'italic', color: m.phu },
+    suaNgay: { paddingTop: 6 },
+  }),
+);

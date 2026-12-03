@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { reset_du_lieu, xoa_du_lieu_cua_toi, xoa_du_lieu_mau } from '../du_lieu';
+import { type Mau, taoStyles, useGiaoDien } from '../giao_dien';
 import { co_du_lieu_mau } from '../nhap_nhanh';
 import type { HoSo } from '../tinh_toan';
 
@@ -19,6 +20,8 @@ export function QuanLyDuLieu({ hoSo, onDaReset, onDaXoa }: { hoSo: HoSo; onDaRes
   const [dang, setDang] = useState<Viec | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [xong, setXong] = useState<string | null>(null);
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
 
   const lam = async (v: Viec) => {
     if (hoi !== v) {
@@ -65,7 +68,7 @@ export function QuanLyDuLieu({ hoSo, onDaReset, onDaXoa }: { hoSo: HoSo; onDaRes
             onPress={() => lam(n.viec)}
           >
             {dang === n.viec ? (
-              <ActivityIndicator color={n.nguy ? '#fff' : undefined} />
+              <ActivityIndicator color={n.nguy ? '#fff' : mau.hong} />
             ) : (
               <Text style={n.nguy ? styles.xoaText : styles.phuText}>{hoi === n.viec ? 'Bấm lần nữa để xác nhận' : n.nhan}</Text>
             )}
@@ -79,17 +82,19 @@ export function QuanLyDuLieu({ hoSo, onDaReset, onDaXoa }: { hoSo: HoSo; onDaRes
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 12 },
-  title: { fontSize: 15, fontWeight: '600', color: '#111', marginBottom: 4 },
-  muted: { color: '#6b7280', fontSize: 13, marginTop: 6, lineHeight: 18 },
-  luoi: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  btn: { flexGrow: 1, flexBasis: '45%', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  phu: { backgroundColor: '#eef0f3' },
-  phuText: { color: '#374151', fontWeight: '600', textAlign: 'center' },
-  xoa: { backgroundColor: '#c0392b' },
-  xoaText: { color: '#fff', fontWeight: '600', textAlign: 'center' },
-  tat: { opacity: 0.5 },
-  xong: { color: '#1a7f4b', marginTop: 8, fontWeight: '600' },
-  loi: { color: '#c0392b', marginTop: 8 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    card: k.the,
+    title: k.tieuDe,
+    muted: { ...k.muted, marginTop: 6 },
+    luoi: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    btn: { flexGrow: 1, flexBasis: '45%', minHeight: 44, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+    phu: { backgroundColor: m.fill, borderWidth: 1, borderColor: m.vach },
+    phuText: k.nutPhuText,
+    xoa: { backgroundColor: m.chi },
+    xoaText: { ...k.nutPhuText, color: '#fff' },
+    tat: k.tat,
+    xong: { ...k.xong, marginTop: 8 },
+    loi: k.loi,
+  }),
+);

@@ -3,10 +3,10 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 
 import { ops_ban_tin, ops_reset, ops_tong_hop } from '../api';
 import { type BanTin, GHI_CHU_CHI_PHI_VAY, type TongHop } from '../ops';
+import { FONT_TIEU_DE, type Mau, type MucMau, kinh, mauMuc, taoStyles, useGiaoDien } from '../giao_dien';
 import { GHI_CHU_CHI_SO } from '../suc_khoe';
 
-const RED = '#c0392b';
-const MAU_RUI_RO: Record<string, string> = { Cao: RED, 'Trung bình': '#b7791f', Thấp: '#1a7f4b' };
+const MAU_RUI_RO: Record<string, MucMau> = { Cao: 'chi', 'Trung bình': 'vang', Thấp: 'thu' };
 
 const ngay = (iso: string) => {
   const d = new Date(iso);
@@ -29,6 +29,9 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
   const [banTin, setBanTin] = useState<BanTin | null>(null);
   const [dangAI, setDangAI] = useState(false);
   const [loiAI, setLoiAI] = useState<string | null>(null);
+  const styles = useStyles();
+  const { mau } = useGiaoDien();
+  const nhanMuc = (x: string) => (MAU_RUI_RO[x] ? mauMuc(mau, MAU_RUI_RO[x]) : styles.nhanXam);
 
   const tai = useCallback(async () => {
     try {
@@ -112,13 +115,13 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
         </Text>
         <View style={styles.row}>
           <Pressable style={[styles.btn, styles.btnPhu, dang !== null && styles.tat]} onPress={lamMoi} disabled={dang !== null}>
-            {dang === 'tai' ? <ActivityIndicator /> : <Text style={styles.btnPhuText}>Làm mới</Text>}
+            {dang === 'tai' ? <ActivityIndicator color={mau.hong} /> : <Text style={styles.btnPhuText}>Làm mới</Text>}
           </Pressable>
           {/* Chỉ hiện khi server xác nhận mã ?admin= đúng; server cũng tự chặn reset nếu mã sai. */}
           {laAdmin && (
             <Pressable style={[styles.btn, styles.btnPhu, dang !== null && styles.tat]} onPress={reset} disabled={dang !== null}>
               {dang === 'reset' ? (
-                <ActivityIndicator />
+                <ActivityIndicator color={mau.hong} />
               ) : (
                 <Text style={styles.btnPhuText}>{hoiReset ? 'Bấm lần nữa để reset' : 'Reset dữ liệu minh họa'}</Text>
               )}
@@ -131,7 +134,7 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
       </View>
 
       {loi && <Text style={styles.loi}>{loi}</Text>}
-      {!th && !loi && <ActivityIndicator style={styles.mt16} />}
+      {!th && !loi && <ActivityIndicator style={styles.mt16} color={mau.hong} />}
 
       {th && (
         <>
@@ -177,12 +180,12 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
             {th.mauTieuBieu.map((m, i) => (
               <View key={i} style={styles.hang}>
                 <View style={[styles.o, { flex: 1.2 }]}>
-                  <Text style={[styles.nhanRuiRo, { backgroundColor: MAU_RUI_RO[m.rui_ro] ?? '#6b7280' }]}>{m.rui_ro}</Text>
+                  <Text style={[styles.nhanRuiRo, nhanMuc(m.rui_ro)]}>{m.rui_ro}</Text>
                   <Text style={styles.nho}>điểm {m.diem}</Text>
                 </View>
                 <View style={[styles.o, { flex: 1.2 }]}>
                   {m.chi_phi_vay ? (
-                    <Text style={[styles.nhanRuiRo, { backgroundColor: MAU_RUI_RO[m.chi_phi_vay] ?? '#6b7280' }]}>{m.chi_phi_vay}</Text>
+                    <Text style={[styles.nhanRuiRo, nhanMuc(m.chi_phi_vay)]}>{m.chi_phi_vay}</Text>
                   ) : (
                     <Text style={styles.nho}>—</Text>
                   )}
@@ -256,6 +259,7 @@ export function BangCanhBao({ onVe }: { onVe: () => void }) {
 }
 
 function Bang({ tieuDe, cot, rong, children }: { tieuDe: string; cot: string[]; rong: number[]; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.card}>
       <Text style={styles.h2}>{tieuDe}</Text>
@@ -272,6 +276,7 @@ function Bang({ tieuDe, cot, rong, children }: { tieuDe: string; cot: string[]; 
 }
 
 function Hang({ o, rong, dam }: { o: string[]; rong: number[]; dam?: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.hang}>
       {o.map((x, i) => (
@@ -283,39 +288,42 @@ function Hang({ o, rong, dam }: { o: string[]; rong: number[]; dam?: boolean }) 
   );
 }
 
-const styles = StyleSheet.create({
-  page: { padding: 16, paddingBottom: 40, maxWidth: 960, width: '100%', alignSelf: 'center' },
-  link: { color: '#2563eb', fontWeight: '600', marginBottom: 8 },
-  h1: { fontSize: 22, fontWeight: '800', color: '#111' },
-  h2: { fontSize: 15, fontWeight: '700', color: '#111', marginBottom: 6 },
-  muted: { color: '#6b7280', fontSize: 13, marginTop: 6, lineHeight: 18 },
-  minhHoa: { backgroundColor: '#fff7e6', borderColor: '#f5c26b', borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12 },
-  minhHoaText: { color: '#8a5a00', fontWeight: '600', lineHeight: 19 },
-  row: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  btn: { flex: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  btnPhu: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#d1d5db' },
-  btnPhuText: { color: '#374151', fontWeight: '600', textAlign: 'center' },
-  btnChinh: { backgroundColor: '#2563eb', flex: 0, flexBasis: 'auto', paddingVertical: 12 },
-  btnChinhText: { color: '#fff', fontWeight: '700' },
-  tat: { opacity: 0.5 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 12 },
-  hang: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb', paddingVertical: 7, gap: 8 },
-  hangDau: { borderBottomColor: '#9ca3af' },
-  o: { minWidth: 0 },
-  th: { fontSize: 12, fontWeight: '700', color: '#6b7280' },
-  td: { fontSize: 13, color: '#111' },
-  so: { fontVariant: ['tabular-nums'] },
-  dam: { fontWeight: '700' },
-  nho: { fontSize: 12, color: '#6b7280', marginTop: 2 },
-  noiDung: { fontSize: 13, color: '#111', lineHeight: 18 },
-  nhanRuiRo: { alignSelf: 'flex-start', color: '#fff', fontWeight: '700', fontSize: 12, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
-  the: { alignSelf: 'flex-start', fontSize: 11, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, marginTop: 4, overflow: 'hidden' },
-  theMinhHoa: { backgroundColor: '#f3f4f6', color: '#6b7280' },
-  theThat: { backgroundColor: '#dcfce7', color: '#166534', fontWeight: '700' },
-  banTin: { marginTop: 10, backgroundColor: '#f9fafb', borderRadius: 10, padding: 10, gap: 4 },
-  dongTin: { fontSize: 14, color: '#111', lineHeight: 20 },
-  loi: { color: RED, marginTop: 10 },
-  mt8: { marginTop: 8 },
-  mt16: { marginTop: 16 },
-  chan: { color: '#9ca3af', fontSize: 12, textAlign: 'center', marginTop: 16 },
-});
+const useStyles = taoStyles((m: Mau, k) =>
+  StyleSheet.create({
+    page: { padding: 16, paddingTop: 20, paddingBottom: 48, maxWidth: 960, width: '100%', alignSelf: 'center' },
+    link: { ...k.link, marginBottom: 8, paddingVertical: 6 },
+    h1: { ...FONT_TIEU_DE, fontSize: 30, lineHeight: 38, fontWeight: '800', color: m.hongChu, paddingRight: 52 },
+    h2: k.tieuDe,
+    muted: { ...k.muted, marginTop: 6 },
+    minhHoa: { backgroundColor: m.vangNhat, borderRadius: 20, padding: 14, marginTop: 12 },
+    minhHoaText: { ...k.td, color: m.vang, fontWeight: '600', fontSize: 14, lineHeight: 20 },
+    row: { flexDirection: 'row', gap: 8, marginTop: 10 },
+    btn: { flex: 1, minHeight: 44, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+    btnPhu: { ...kinh(m) },
+    btnPhuText: k.nutPhuText,
+    btnChinh: { backgroundColor: m.hong, flex: 0, flexBasis: 'auto', minHeight: 50 },
+    btnChinhText: k.nutChinhText,
+    tat: k.tat,
+    card: { ...k.the, marginTop: 12, marginBottom: 0 },
+    hang: { flexDirection: 'row', ...k.vach, paddingVertical: 8, gap: 8 },
+    hangDau: { borderBottomColor: m.phu },
+    o: { minWidth: 0 },
+    th: { ...k.muted, fontSize: 12, fontWeight: '700' },
+    td: { ...k.td, fontSize: 14, lineHeight: 19 },
+    so: { fontVariant: ['tabular-nums'] },
+    dam: { fontWeight: '700' },
+    nho: { ...k.muted, fontSize: 12, marginTop: 2 },
+    noiDung: { ...k.td, fontSize: 13, lineHeight: 18 },
+    nhanRuiRo: { alignSelf: 'flex-start', fontWeight: '700', fontSize: 12, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+    nhanXam: { backgroundColor: m.fill, color: m.phu },
+    the: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 1, borderRadius: 8, marginTop: 4, overflow: 'hidden' },
+    theMinhHoa: { backgroundColor: m.fill, color: m.phu },
+    theThat: { backgroundColor: m.thuNhat, color: m.thu },
+    banTin: { marginTop: 10, backgroundColor: m.fill, borderRadius: 16, padding: 12, gap: 4 },
+    dongTin: { ...k.td },
+    loi: { ...k.loi, marginTop: 10 },
+    mt8: { marginTop: 8 },
+    mt16: { marginTop: 16 },
+    chan: { ...k.muted, fontSize: 12, textAlign: 'center', marginTop: 16 },
+  }),
+);
