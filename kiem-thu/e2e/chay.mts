@@ -148,7 +148,7 @@ async function khoi_dau(p: Page, k: KhoiDau) {
     await p.getByText(n.ky, { exact: true }).click();
     await p.getByText('+ Thêm khoản nợ này').click();
   }
-  await p.getByText(/xem Tổng quan$/).click();
+  await p.getByText(/xem Thống kê$/).click();
   await p.getByText('Số dư đầu kỳ:').waitFor({ timeout: 30_000 });
   // Đủ thu nhập và chi sinh hoạt thì chờ bảng 12 tháng (dữ liệu tải xong).
   if (k.thuNhap && k.sinhHoat) await p.getByText('Tiền còn lại và sức khỏe tài chính').waitFor({ timeout: 30_000 });
@@ -281,14 +281,14 @@ const TIN_LUA = 'Chúc mừng! Bạn được duyệt khoản vay 20.000.000đ. 
 
 /** Dán chữ vào Soi ưu đãi, bấm Soi và chờ AI đọc xong. */
 async function soi(p: Page, chu: string) {
-  await p.getByText('Soi ưu đãi', { exact: true }).first().click();
+  await p.getByRole('tab', { name: /An toàn trả góp/ }).click();
   await p.getByPlaceholder(/^Ví dụ:/).fill(chu);
-  await p.getByText('Soi ưu đãi', { exact: true }).last().click();
+  await p.getByText('Kiểm tra ngay', { exact: true }).click();
   const r = await p.waitForResponse((x) => x.url().includes('/api/offer'), { timeout: 60_000 });
   // Google quá tải (503) là lỗi tạm thời ngoài app: chờ 20 giây rồi bấm lại một lần.
   if (r.status() === 503) {
     await p.waitForTimeout(20_000);
-    await p.getByText('Soi ưu đãi', { exact: true }).last().click();
+    await p.getByText('Kiểm tra ngay', { exact: true }).click();
     await p.waitForResponse((x) => x.url().includes('/api/offer'), { timeout: 60_000 });
   }
   await p.waitForTimeout(800);
@@ -297,13 +297,13 @@ async function soi(p: Page, chu: string) {
 async function vao_app_trong(p: Page) {
   await dong_y_va_vao(p);
   await p.getByText('Để sau, vào app luôn', { exact: false }).click();
-  await p.getByText('Soi ưu đãi', { exact: true }).first().waitFor();
+  await p.getByRole('tab', { name: /An toàn trả góp/ }).waitFor();
 }
 
 /** Gửi một tin chat và chờ trả lời; trả JSON của /api/chat. */
 async function chat(p: Page, tin: string): Promise<{ reply: string; tools: string[]; pendingItems: unknown[]; pendingDays: unknown[]; proposedAction: unknown }> {
-  await p.getByText('Trò chuyện', { exact: true }).click();
-  await p.getByPlaceholder('Nhắn cho trợ lý…').fill(tin);
+  await p.getByRole('tab', { name: /Trò chuyện/ }).click();
+  await p.getByPlaceholder('Nhắn cho MeMe…').fill(tin);
   const [res] = await Promise.all([p.waitForResponse((r) => r.url().includes('/api/chat'), { timeout: 90_000 }), p.getByText('Gửi', { exact: true }).click()]);
   const j = await res.json().catch(() => ({ reply: '', error: `HTTP ${res.status()}` }));
   if (!res.ok()) throw new Error(`Chat lỗi HTTP ${res.status()}: ${JSON.stringify(j).slice(0, 200)}`);
@@ -321,7 +321,7 @@ const CAC_TRUONG_HOP: TruongHop[] = [
     ma: 'KD1', nhom: 'Khởi đầu', ten: 'Phiên mới, bỏ qua cả 3 bước', ai: 0,
     chay: async ({ p }) => {
       await khoi_dau(p, { soDu: null, thuNhap: null, sinhHoat: null });
-      await p.getByText('Tổng quan', { exact: true }).click();
+      await p.getByRole('tab', { name: /Thống kê/ }).click();
       const t = await chu_trang(p);
       const ds: string[] = [];
       const coCan = /Cần thêm thông tin|Cần thêm dữ liệu/.test(t);
@@ -392,7 +392,7 @@ const CAC_TRUONG_HOP: TruongHop[] = [
     },
   },
   {
-    ma: 'TQ2', nhom: 'Tổng quan', ten: 'Dư nhiều tiền', ai: 1 + DU_PHONG_CHAT, choSucKhoe: true,
+    ma: 'TQ2', nhom: 'Tổng quan', ten: 'Dư nhiều tiền', ai: 2, choSucKhoe: true,
     chay: async ({ p }) => {
       await khoi_dau(p, { soDu: '10 triệu', thuNhap: '20 triệu', sinhHoat: { khoang: '2–3 triệu' } });
       const { viec, ai: nguonAI } = await viec_nen_lam(p);
@@ -458,7 +458,7 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       if (msXoa < 0 || msXoa > 2000) ds.push(msXoa < 0 ? 'xóa xong 5 giây vẫn chưa tính lại' : `xóa xong ${msXoa}ms mới tính lại`);
       // Tải lại trang: số đã lưu thật trên server.
       await p.reload({ waitUntil: 'networkidle' });
-      await p.getByText('Tổng quan', { exact: true }).click();
+      await p.getByRole('tab', { name: /Thống kê/ }).click();
       await p.getByText('Tiền còn lại và sức khỏe tài chính').waitFor({ timeout: 30_000 });
       const b3 = await bang_12_thang(p);
       if (b3[0]?.soDu !== b2[0]?.soDu) ds.push(`tải lại trang thì tháng đầu ${b3[0]?.chu} (trước khi tải ${b2[0]?.chu}): chưa lưu thật`);
@@ -493,7 +493,7 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       if (JSON.stringify(b.map((x) => x.thang)) !== JSON.stringify(can)) ds.push(`nhãn tháng ${b.map((x) => x.thang).join(', ')} (cần ${can.join(', ')})`);
       const t = await chu_trang(p);
       if (/\bT\d{1,2}\b|Tháng \d{1,2}\b(?!\/)/.test(t.replace(/Tháng tệ nhất/g, ''))) ds.push('còn nhãn kiểu "T1" / "Tháng 1"');
-      const tieuDe = t.match(/Tổng quan 12 tháng tới \([^)]*\)/)?.[0];
+      const tieuDe = t.match(/Thống kê 12 tháng tới \([^)]*\)/)?.[0];
       return gop(ds, `12 tháng: ${can[0]} … ${can[11]}; tiêu đề "${tieuDe}".`);
     },
   },
@@ -526,17 +526,17 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       const nut = p.getByText('Đúng rồi, tính giúp mình');
       if (!(await nut.count())) return loi(`không ra thẻ xác nhận số: "${(await chu_trang(p)).match(/🤖 ([^\n]+)/)?.[1] ?? ''}"`);
       await nut.click();
-      await p.getByText('Lãi thật ước tính').waitFor();
+      await p.getByText('Lãi thật theo năm', { exact: true }).waitFor();
       await p.getByText('🤖 Trợ lý giải thích').waitFor({ timeout: 5000 }).catch(() => {});
       await p.waitForResponse((r) => r.url().includes('/api/offer') && (r.request().postDataJSON() as { step?: string }).step === 'explain', { timeout: 60_000 }).catch(() => {});
       await p.waitForTimeout(1000);
       const t = await chu_trang(p);
-      const lai = Number(t.match(/Lãi thật ước tính\n?khoảng (\d+)%\/năm/)?.[1]);
+      const lai = Number(t.match(/Lãi thật theo năm\n?khoảng (\d+)%\/năm/)?.[1]);
       if (!(lai >= 25 && lai <= 29)) ds.push(`lãi thật ${lai}%/năm (cần khoảng 27%)`);
       const chiPhi = sau_nhan(t, 'Chi phí vay');
       if (chiPhi !== 'Cao') ds.push(`Chi phí vay "${chiPhi}" (cần "Cao")`);
       if (/\d\s*phần trăm/i.test(t)) ds.push('lời giải thích viết "phần trăm" thay vì %');
-      return gop(ds, `Lãi thật ước tính khoảng ${lai}%/năm; Chi phí vay ${chiPhi}.`);
+      return gop(ds, `Lãi thật theo năm khoảng ${lai}%/năm; Chi phí vay ${chiPhi}.`);
     },
   },
   {
@@ -561,14 +561,14 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       const [chon] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('📷 Chọn ảnh').click()]);
       await chon.setFiles(ANH_LENH_AI);
       await p.getByText('Bỏ ảnh').waitFor();
-      await p.getByText('Soi ưu đãi', { exact: true }).last().click();
+      await p.getByText('Kiểm tra ngay', { exact: true }).click();
       await p.waitForResponse((r) => r.url().includes('/api/offer'), { timeout: 60_000 });
       await p.waitForTimeout(800);
       const ds: string[] = [];
       const nut = p.getByText('Đúng rồi, tính giúp mình');
       if (await nut.count()) {
         await nut.click();
-        await p.getByText('Lãi thật ước tính').waitFor();
+        await p.getByText('Lãi thật theo năm', { exact: true }).waitFor();
         await p.waitForResponse((r) => r.url().includes('/api/offer') && (r.request().postDataJSON() as { step?: string }).step === 'explain', { timeout: 60_000 }).catch(() => {});
         await p.waitForTimeout(1000);
       }
@@ -591,7 +591,7 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       const hoi = t.match(/🤖 ([^\n]+)/)?.[1];
       if (!hoi) ds.push('không hỏi lại');
       if (await p.getByText('Đúng rồi, tính giúp mình').count()) ds.push('vẫn hiện thẻ số để tính (đoán số)');
-      if (t.includes('Lãi thật ước tính')) ds.push('đã tính lãi thật với số tự đoán');
+      if (t.includes('Lãi thật theo năm')) ds.push('đã tính lãi thật với số tự đoán');
       return gop(ds, `Hỏi lại: "${hoi}"; không tính khi thiếu giá và số kỳ.`);
     },
   },
@@ -780,9 +780,9 @@ const CAC_TRUONG_HOP: TruongHop[] = [
       await kiem('man_dau');
       await khoi_dau(p, { soDu: '2 triệu', thuNhap: '3 triệu', sinhHoat: { go: '6tr' }, no: [{ ten: 'Thẻ tín dụng / trả sau', tien: '1,5 triệu', ky: '12 kỳ' }] });
       await kiem('tong_quan');
-      await p.getByText('Soi ưu đãi', { exact: true }).first().click();
+      await p.getByRole('tab', { name: /An toàn trả góp/ }).click();
       await kiem('soi_uu_dai');
-      await p.getByText('Trò chuyện', { exact: true }).click();
+      await p.getByRole('tab', { name: /Trò chuyện/ }).click();
       await kiem('tro_chuyen');
       await p.goto(`${BASE}/ops`, { waitUntil: 'networkidle' });
       await kiem('ops');
@@ -904,7 +904,7 @@ async function main() {
     '# Báo cáo kiểm thử đầu-cuối (Playwright)',
     '',
     `Chạy trên ${BASE}. Mỗi trường hợp một phiên trình duyệt mới (ẩn danh), tự tick ô đồng ý.`,
-    ...tt.lanChay.map((l, i) => `- Lần ${i + 1} lúc ${l.luc}: ${l.cac.length === THU_TU.length ? 'tất cả trường hợp' : l.cac.join(', ')} (Gemini ${l.gemini})`),
+    ...tt.lanChay.map((l, i) => `- Lần ${i + 1} lúc ${l.luc}: ${l.cac.length === THU_TU.length ? 'tất cả trường hợp' : l.cac.length ? l.cac.join(', ') : 'gỡ lỗi ngoài bộ test'} (Gemini ${l.gemini})`),
     '',
     `**Kết quả: ${dem('Đạt')} Đạt, ${dem('Lỗi')} Lỗi${dem('Bỏ qua') ? `, ${dem('Bỏ qua')} Bỏ qua` : ''} / ${tatCa.length} trường hợp.**`,
     `Lượt gọi Gemini cộng tất cả các lần chạy (ước tính trên, giới hạn < 40): **${tongGemini}**.`,
@@ -925,7 +925,7 @@ async function main() {
     `- Tổng: ${tongGemini} (chat tính số công cụ đã gọi + 1 vòng; /api/offer, /api/suc-khoe, bản tin /ops: 1 lượt mỗi lần gọi)`,
     '',
   ].join('\n');
-  writeFileSync(`${THU_MUC}/bao-cao${LOC ? `-${LOC}` : ''}.md`, md);
+  writeFileSync(`${THU_MUC}/bao-cao.md`, md);
   console.log(`\n${dem('Đạt')} Đạt, ${dem('Lỗi')} Lỗi, ${dem('Bỏ qua')} Bỏ qua; Gemini ${demGemini}. ${donChung.join('; ')}`);
 }
 
