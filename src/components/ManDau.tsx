@@ -6,18 +6,18 @@ import { dung_thu_ngay } from '../du_lieu';
 /** Màn đầu: giới thiệu, xin đồng ý xử lý dữ liệu, nút "Dùng thử ngay". */
 export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void; onMoOps: () => void; onMoDev: () => void; loiTai?: string | null }) {
   const [dongY, setDongY] = useState(false);
-  const [dang, setDang] = useState(false);
+  const [dang, setDang] = useState<'mau' | 'trong' | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
 
-  const vao = async () => {
-    setDang(true);
+  const vao = async (cach: 'mau' | 'trong') => {
+    setDang(cach);
     setLoi(null);
     try {
-      await dung_thu_ngay();
+      await dung_thu_ngay(cach === 'mau');
       onVao();
     } catch (e) {
       setLoi((e as Error).message);
-      setDang(false);
+      setDang(null);
     }
   };
 
@@ -30,7 +30,10 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
       <View style={styles.card}>
         <Text style={styles.y}>• Dán quảng cáo hoặc chụp ảnh: app tính lãi thật theo năm và tìm dấu hiệu lừa đảo.</Text>
         <Text style={styles.y}>• Hỏi “mua … được không?”: app mô phỏng số dư và sức khỏe tài chính từng tháng.</Text>
-        <Text style={styles.y}>• Bắt đầu với dữ liệu mẫu của Linh (24 tuổi, lương 10 triệu); thêm khoản của bạn ở tab Trò chuyện, bấm Reset demo để về lại dữ liệu mẫu.</Text>
+        <Text style={styles.y}>
+          • Chọn dùng thử với dữ liệu mẫu của Linh (24 tuổi, lương 10 triệu), hoặc bắt đầu trống rồi kể thu nhập, chi phí, nợ của bạn ở
+          tab Trò chuyện. Hai loại dữ liệu không trộn nhau nếu bạn bắt đầu trống.
+        </Text>
       </View>
 
       <Pressable style={styles.dongY} onPress={() => setDongY((x) => !x)} accessibilityRole="checkbox" accessibilityState={{ checked: dongY }}>
@@ -45,8 +48,11 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
 
       {(loi ?? loiTai) && <Text style={styles.loi}>{loi ?? loiTai}</Text>}
 
-      <Pressable style={[styles.nut, (!dongY || dang) && styles.tat]} disabled={!dongY || dang} onPress={vao}>
-        {dang ? <ActivityIndicator color="#fff" /> : <Text style={styles.nutText}>Dùng thử ngay</Text>}
+      <Pressable style={[styles.nut, (!dongY || dang !== null) && styles.tat]} disabled={!dongY || dang !== null} onPress={() => vao('mau')}>
+        {dang === 'mau' ? <ActivityIndicator color="#fff" /> : <Text style={styles.nutText}>Dùng thử ngay với dữ liệu mẫu của Linh</Text>}
+      </Pressable>
+      <Pressable style={[styles.nutTrong, (!dongY || dang !== null) && styles.tat]} disabled={!dongY || dang !== null} onPress={() => vao('trong')}>
+        {dang === 'trong' ? <ActivityIndicator color="#2563eb" /> : <Text style={styles.nutTrongText}>Bắt đầu trống với dữ liệu của tôi</Text>}
       </Pressable>
       {!dongY && <Text style={styles.goiY}>Đánh dấu ô đồng ý ở trên để bắt đầu.</Text>}
       <Pressable style={styles.nutOps} onPress={onMoOps}>
@@ -89,6 +95,8 @@ const styles = StyleSheet.create({
   nutText: { color: '#fff', fontWeight: '700', fontSize: 17 },
   goiY: { color: '#6b7280', fontSize: 13, textAlign: 'center', marginTop: 8 },
   nutDev: { marginTop: 10 },
+  nutTrong: { marginTop: 10, borderWidth: 1.5, borderColor: '#2563eb', borderRadius: 12, paddingVertical: 13, alignItems: 'center', backgroundColor: '#fff' },
+  nutTrongText: { color: '#2563eb', fontWeight: '700', fontSize: 15 },
   nutOps: { marginTop: 24, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center', backgroundColor: '#fff' },
   nutOpsText: { color: '#1d4ed8', fontWeight: '600', textAlign: 'center' },
   chuY: { color: '#9ca3af', fontSize: 12, textAlign: 'center', marginTop: 20 },

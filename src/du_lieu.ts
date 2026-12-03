@@ -44,8 +44,11 @@ export function nap_neu_trong(): Promise<void> {
   return dangNap;
 }
 
-/** Nút "Dùng thử ngay": tạo phiên ẩn danh rồi nạp dữ liệu của Linh. */
-export async function dung_thu_ngay(): Promise<void> {
+/**
+ * Màn đầu: tạo phiên ẩn danh. voiDuLieuMau = true thì nạp dữ liệu của Linh (nếu tài khoản còn trống);
+ * false thì bắt đầu trống để người dùng nhập dữ liệu của chính mình.
+ */
+export async function dung_thu_ngay(voiDuLieuMau: boolean): Promise<void> {
   if (!(await co_phien())) {
     const { error } = await supabase.auth.signInAnonymously();
     if (error) {
@@ -56,7 +59,7 @@ export async function dung_thu_ngay(): Promise<void> {
       );
     }
   }
-  await nap_neu_trong();
+  if (voiDuLieuMau) await nap_neu_trong();
 }
 
 export async function doc_ho_so(): Promise<{ hoSo: HoSo; soKhoan: number }> {
@@ -71,14 +74,43 @@ export async function doc_ho_so(): Promise<{ hoSo: HoSo; soKhoan: number }> {
   };
 }
 
-/** Nút "Reset demo": xóa mọi thứ của mình rồi nạp lại dữ liệu của Linh. */
-export async function reset_demo(): Promise<void> {
+async function xoa_het(): Promise<void> {
   // reminders trước plans. Lọc theo id chỉ vì supabase-js bắt buộc có điều kiện; RLS vẫn giới hạn đúng người dùng.
   for (const bang of ['reminders', 'plans', 'cashflows', 'debts']) {
     const { error } = await supabase.from(bang).delete().gte('id', 0);
-    if (error) throw new Error('Chưa reset được. Bạn thử lại nhé.');
+    if (error) throw new Error('Chưa xóa được. Bạn thử lại nhé.');
   }
+}
+
+/** Nút "Nạp lại dữ liệu Linh": xóa mọi thứ của mình rồi nạp lại dữ liệu mẫu. */
+export async function reset_demo(): Promise<void> {
+  await xoa_het();
   await nap_linh();
+}
+
+/** Nút "Bắt đầu trống": xóa mọi khoản, kế hoạch, lời nhắc; KHÔNG nạp lại Linh. */
+export async function bat_dau_trong(): Promise<void> {
+  await xoa_het();
+}
+
+/**
+ * Nút "Xóa dữ liệu mẫu của Linh": chỉ xóa các dòng giống hệt dữ liệu mẫu (cùng loại, tên, số tiền / số kỳ),
+ * giữ nguyên khoản người dùng tự thêm. Trả về số dòng đã xóa.
+ */
+export async function xoa_du_lieu_mau(): Promise<number> {
+  const { cashflows, debts } = dong_tu_ho_so(HO_SO_LINH);
+  let daXoa = 0;
+  for (const c of cashflows) {
+    const { data, error } = await supabase.from('cashflows').delete().match({ type: c.type, name: c.name, amount: c.amount }).select('id');
+    if (error) throw new Error('Chưa xóa được dữ liệu mẫu. Bạn thử lại nhé.');
+    daXoa += data?.length ?? 0;
+  }
+  for (const d of debts) {
+    const { data, error } = await supabase.from('debts').delete().match({ name: d.name, monthly_payment: d.monthly_payment }).select('id');
+    if (error) throw new Error('Chưa xóa được dữ liệu mẫu. Bạn thử lại nhé.');
+    daXoa += data?.length ?? 0;
+  }
+  return daXoa;
 }
 
 /** Nút "Xóa dữ liệu của tôi": xóa tài khoản ẩn danh (dữ liệu xóa theo) rồi đăng xuất. */

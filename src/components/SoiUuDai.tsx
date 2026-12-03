@@ -97,6 +97,14 @@ export function SoiUuDai({ hoSo, onMoOps }: { hoSo: HoSo; onMoOps?: () => void }
         Dán quảng cáo trả góp, tin nhắn cho vay, hoặc gửi ảnh chụp. AI đọc số, code tính lãi thật trên dòng tiền của
         bạn.
       </Text>
+      {!hoSo.khoan.some((k) => k.type === 'income') && (
+        <View style={[styles.card, styles.goiYTrong]}>
+          <Text style={styles.goiYTrongText}>
+            Bạn chưa nhập thu nhập, nên phần lãi thật và dấu hiệu lừa đảo vẫn đúng, nhưng kết luận Nên / Cân nhắc / Chưa nên chưa có ý
+            nghĩa. Vào tab Trò chuyện để kể thu nhập, chi phí, nợ của bạn trước.
+          </Text>
+        </View>
+      )}
 
       <View style={styles.card}>
         <TextInput
@@ -588,6 +596,8 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
 }
 
 const styles = StyleSheet.create({
+  goiYTrong: { backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe' },
+  goiYTrongText: { fontSize: 13, color: '#1e3a8a', lineHeight: 19 },
   haiNhan: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   nhanO: { flex: 1, minWidth: 150, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, padding: 10 },
   nhanTieuDe: { fontSize: 12, fontWeight: '700', color: '#6b7280', textTransform: 'uppercase' },

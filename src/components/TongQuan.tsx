@@ -13,6 +13,23 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
   const duBao = du_bao(hoSo);
   const tamTrang = tam_trang(hoSo);
 
+  // Tài khoản trống (chọn bắt đầu trống hoặc đã xóa dữ liệu mẫu): chưa tính gì, chỉ hướng dẫn và nút quản lý dữ liệu.
+  if (hoSo.khoan.length === 0 && hoSo.no.length === 0) {
+    return (
+      <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Chưa có khoản nào</Text>
+          <Text style={styles.trongText}>
+            Vào tab Trò chuyện và kể như nói chuyện bình thường, ví dụ “lương 9tr mỗi tháng”, “tiền trọ 3tr”, “ăn uống tầm 4tr”, “trả
+            góp điện thoại 1tr2, còn 10 kỳ”. Mỗi khoản hiện thành thẻ để bạn kiểm tra và bấm Xác nhận. Có thu nhập và chi phí rồi, màn này
+            sẽ hiện dòng tiền 6 tháng và sức khỏe tài chính.
+          </Text>
+        </View>
+        {children}
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
       <Text style={styles.subtitle}>
@@ -114,6 +131,7 @@ function lichTra(tu: number, soThang: number) {
 }
 
 const styles = StyleSheet.create({
+  trongText: { fontSize: 14, color: '#374151', lineHeight: 21 },
   page: { padding: 16, paddingBottom: 40 },
   flex1: { flex: 1 },
   subtitle: { color: '#6b7280', fontSize: 14, marginTop: 2, marginBottom: 14 },

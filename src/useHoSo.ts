@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { co_phien, doc_ho_so, nap_neu_trong } from './du_lieu';
+import { co_phien, doc_ho_so } from './du_lieu';
 import type { HoSo } from './tinh_toan';
 import { HO_SO_TRONG } from './tro_ly';
 
@@ -11,7 +11,7 @@ type KetQua = { trangThai: TrangThai; hoSo?: HoSo; soKhoan?: number; loi?: strin
 async function tai(): Promise<KetQua> {
   try {
     if (!(await co_phien())) return { trangThai: 'chua_vao' };
-    await nap_neu_trong();
+    // Không tự nạp dữ liệu mẫu: tài khoản trống là người dùng chọn bắt đầu trống hoặc đã xóa dữ liệu mẫu.
     const kq = await doc_ho_so();
     return { trangThai: 'san_sang', ...kq };
   } catch (e) {
