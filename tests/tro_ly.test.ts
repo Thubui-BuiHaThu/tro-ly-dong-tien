@@ -30,17 +30,17 @@ describe('Công cụ tính toán trả số của code', () => {
     assert.deepEqual([r.months[3].mood, r.months[3].index], ['Thoải mái', 1.43]);
   });
 
-  it('mo_phong_mua: laptop 6tr góp 3 tháng 3% trên gốc → Chưa nên, gợi ý chờ T6', () => {
+  it('mo_phong_mua: laptop 6tr góp 3 tháng 3% trên gốc → Vượt sức, gợi ý chờ T6', () => {
     const kq = chay('mo_phong_mua', { gia: 6_000_000, cach: 'tra_gop', cach_tinh_lai: 'goc_ban_dau', so_ky: 3, lai_thang_phan_tram: 3 });
     const r = kq.result as {
       verdict: string; paymentEachMonth: number; balancesEnd: number[]; negativeMonths: number[]; waitAndPayCash: { buyAtEndOfMonth: number };
     };
     assert.deepEqual(r.negativeMonths, [1, 2, 3, 4, 5]);
-    assert.equal(r.verdict, 'Chưa nên');
+    assert.equal(r.verdict, 'Vượt sức');
     assert.equal(r.paymentEachMonth, 2_180_000);
     assert.equal(r.balancesEnd[0], -1_680_000);
     assert.equal(r.waitAndPayCash.buyAtEndOfMonth, 6);
-    assert.equal(kq.simulation?.verdict, 'Chưa nên');
+    assert.equal(kq.simulation?.verdict, 'Vượt sức');
   });
 
   it('soi_uu_dai: lãi 0% phí 80k → 27%/năm', () => {
@@ -49,7 +49,7 @@ describe('Công cụ tính toán trả số của code', () => {
       noi_dung: 'Laptop 6tr, trả góp 6 tháng lãi 0%, phí 80k/tháng',
     }).result as { realYearlyRatePercent: number; verdict: string; redFlags: string[] };
     assert.equal(r.realYearlyRatePercent, 27);
-    assert.equal(r.verdict, 'Chưa nên');
+    assert.equal(r.verdict, 'Vượt sức');
     assert.deepEqual(r.redFlags, []);
   });
 });

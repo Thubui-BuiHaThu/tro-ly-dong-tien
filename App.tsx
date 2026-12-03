@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { BangCanhBao } from './src/components/BangCanhBao';
+import { KhoiDau } from './src/components/KhoiDau';
 import { ManDau } from './src/components/ManDau';
 import { QuanLyDuLieu } from './src/components/QuanLyDuLieu';
 import { SoiUuDai } from './src/components/SoiUuDai';
@@ -11,6 +12,7 @@ import { TongQuan } from './src/components/TongQuan';
 import { TrangNhaPhatTrien } from './src/components/TrangNhaPhatTrien';
 import { TroChuyen } from './src/components/TroChuyen';
 import { useTrang } from './src/duong_dan';
+import type { PhanThieu } from './src/tinh_toan';
 import { useHoSo } from './src/useHoSo';
 
 type Tab = 'soi' | 'chat' | 'tong_quan';
@@ -24,6 +26,9 @@ export default function App() {
   const [trang, diToi] = useTrang();
   const [tab, setTab] = useState<Tab>('soi');
   const { trangThai, hoSo, soKhoan, loi, taiLai } = useHoSo();
+  // Luồng khởi đầu 3 bước: mở ngay sau khi bấm Bắt đầu (đủ 3 bước), hoặc từ nút nhập nhanh (chỉ phần còn thiếu).
+  const [khoiDau, setKhoiDau] = useState<{ chiHoi?: PhanThieu[] } | null>(null);
+  const moNhapNhanh = (thieu: PhanThieu[]) => setKhoiDau({ chiHoi: thieu });
 
   if (trang === 'ops' || trang === 'developers') {
     return (
@@ -44,8 +49,32 @@ export default function App() {
           {trangThai === 'dang_tai' ? (
             <ActivityIndicator style={styles.flex1} size="large" />
           ) : (
-            <ManDau onVao={taiLai} onMoOps={() => diToi('ops')} onMoDev={() => diToi('developers')} loiTai={trangThai === 'loi' ? loi : null} />
+            <ManDau
+              onVao={() => {
+                setKhoiDau({});
+                taiLai();
+              }}
+              onMoOps={() => diToi('ops')} onMoDev={() => diToi('developers')} loiTai={trangThai === 'loi' ? loi : null} />
           )}
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (khoiDau) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <StatusBar style="dark" />
+          <KhoiDau
+            chiHoi={khoiDau.chiHoi}
+            onXong={() => {
+              setKhoiDau(null);
+              setTab('tong_quan');
+              taiLai();
+            }}
+            onBoQua={() => setKhoiDau(null)}
+          />
         </SafeAreaView>
       </SafeAreaProvider>
     );
@@ -67,14 +96,15 @@ export default function App() {
         </View>
         {/* Giữ cả hai màn để không mất dữ liệu đang nhập khi đổi tab. */}
         <View style={[styles.flex1, tab !== 'soi' && styles.hidden]}>
-          <SoiUuDai hoSo={hoSo} onMoOps={() => diToi('ops')} />
+          <SoiUuDai hoSo={hoSo} onMoOps={() => diToi('ops')} onNhapNhanh={moNhapNhanh} />
         </View>
         <View style={[styles.flex1, tab !== 'chat' && styles.hidden]}>
           <TroChuyen hoSo={hoSo} onDaLuu={taiLai} />
         </View>
         <View style={[styles.flex1, tab !== 'tong_quan' && styles.hidden]}>
-          <TongQuan hoSo={hoSo} ten={`bạn (${soKhoan} khoản)`}>
+          <TongQuan hoSo={hoSo} ten={`bạn (${soKhoan} khoản)`} onNhapNhanh={moNhapNhanh}>
             <QuanLyDuLieu
+              hoSo={hoSo}
               onDaReset={taiLai}
               onDaXoa={() => {
                 setTab('soi');

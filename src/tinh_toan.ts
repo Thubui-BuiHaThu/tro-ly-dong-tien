@@ -65,6 +65,29 @@ export type ThangDuBao = {
   balance: number;
 };
 
+// ---------- Dữ liệu tối thiểu và biên an toàn ----------
+
+export type PhanThieu = 'thu_nhap' | 'sinh_hoat';
+export const NHAN_PHAN_THIEU: Record<PhanThieu, string> = { thu_nhap: 'thu nhập hằng tháng', sinh_hoat: 'chi sinh hoạt hằng tháng' };
+
+/** Phần còn thiếu để dự báo và tính sức khỏe tài chính: cần có thu nhập và chi sinh hoạt. */
+export function phan_thieu(hoSo: HoSo): PhanThieu[] {
+  const ra: PhanThieu[] = [];
+  if (!hoSo.khoan.some((k) => k.type === 'income' && k.amount > 0)) ra.push('thu_nhap');
+  if (!hoSo.khoan.some((k) => k.type === 'living' && k.amount < 0)) ra.push('sinh_hoat');
+  return ra;
+}
+
+/** Biên an toàn: trường hợp xấu cộng thêm 15% vào chi sinh hoạt. Đây là giả định của đội. */
+export const BIEN_AN_TOAN = 0.15;
+export const GHI_CHU_BIEN_AN_TOAN = 'Trường hợp xấu cộng thêm 15% vào chi sinh hoạt làm biên an toàn (giả định của đội).';
+export const GHI_CHU_THAM_KHAO = 'Thông tin tham khảo, không phải tư vấn tài chính.';
+
+/** Hồ sơ trường hợp xấu: chi sinh hoạt tăng thêm BIEN_AN_TOAN. */
+export function ho_so_xau(hoSo: HoSo): HoSo {
+  return { ...hoSo, khoan: hoSo.khoan.map((k) => (k.type === 'living' ? { ...k, amount: k.amount * (1 + BIEN_AN_TOAN) } : k)) };
+}
+
 export function du_bao(hoSo: HoSo, soThang = SO_THANG_DU_BAO): ThangDuBao[] {
   const ketQua: ThangDuBao[] = [];
   let soDu = hoSo.soDuDau;
@@ -110,8 +133,10 @@ export type ThangTamTrang = {
   mucPhuHopNgay: number;
   /** Mức sinh hoạt đang định tiêu mỗi ngày = sinh hoạt ÷ 30. */
   mucDinhTieuNgay: number;
-  /** Chỉ số = mức phù hợp ÷ mức định tiêu. */
-  chiSo: number;
+  /** Chỉ số = mức phù hợp ÷ mức định tiêu. null khi chưa có chi sinh hoạt (mẫu số bằng 0): "chưa đủ dữ liệu". */
+  chiSo: number | null;
+  /** Số tiền thiếu mỗi tháng khi thu không đủ trả chi cố định và nợ (mức phù hợp mỗi ngày âm); 0 nếu không thiếu. */
+  thieuThang: number;
   muc: MucTamTrang;
 };
 
@@ -128,9 +153,11 @@ export function tam_trang(hoSo: HoSo, soThang = SO_THANG_DU_BAO): ThangTamTrang[
     const traNo = tongNo(hoSo, thang);
     const mucPhuHopNgay = (thu - chiCoDinh - traNo) / 30;
     const mucDinhTieuNgay = sinhHoat / 30;
-    const chiSo =
-      mucDinhTieuNgay > 0 ? mucPhuHopNgay / mucDinhTieuNgay : mucPhuHopNgay >= 0 ? Infinity : -Infinity;
-    ketQua.push({ month: thang, mucPhuHopNgay, mucDinhTieuNgay, chiSo, muc: xep_muc(chiSo) });
+    // Không chia cho 0: chưa có chi sinh hoạt thì chỉ số là null; mức xếp theo dấu của mức phù hợp.
+    const chiSo = mucDinhTieuNgay > 0 ? mucPhuHopNgay / mucDinhTieuNgay : null;
+    const muc = chiSo !== null ? xep_muc(chiSo) : mucPhuHopNgay >= 0 ? 'comfortable' : 'alert';
+    const thieuThang = Math.max(0, chiCoDinh + traNo - thu);
+    ketQua.push({ month: thang, mucPhuHopNgay, mucDinhTieuNgay, chiSo, thieuThang, muc });
   }
   return ketQua;
 }
@@ -152,9 +179,9 @@ export type PhuongAnMua =
 export type KetLuan = 'buy' | 'consider' | 'not_yet';
 
 export const NHAN_KET_LUAN: Record<KetLuan, string> = {
-  buy: 'Nên',
-  consider: 'Cân nhắc',
-  not_yet: 'Chưa nên',
+  buy: 'Vừa sức',
+  consider: 'Căng',
+  not_yet: 'Vượt sức',
 };
 
 export type KetQuaMua = {
@@ -164,7 +191,10 @@ export type KetQuaMua = {
   moiKy: number;
   soKy: number;
   tongLai: number;
+  /** Số dư cuối tháng, trường hợp thường. */
   balances: number[];
+  /** Số dư cuối tháng, trường hợp xấu (chi sinh hoạt +15%). */
+  balancesXau: number[];
   /** Tâm trạng từng tháng sau khi mua. */
   moods: MucTamTrang[];
   verdict: KetLuan;
@@ -182,26 +212,31 @@ export function tien_moi_ky_du_no(gia: number, soKy: number, laiThang: number): 
 }
 
 /**
- * Kết luận theo plan:
- * - Chưa nên: có tháng số dư âm.
- * - Cân nhắc: không âm, nhưng từ tháng mua trở đi có tháng dưới 1 triệu.
- * - Nên: từ tháng mua trở đi luôn còn ít nhất 1 triệu.
+ * Kết luận:
+ * - Vượt sức: trường hợp thường có tháng số dư âm.
+ * - Vừa sức (tốt nhất): từ tháng mua trở đi luôn còn ít nhất 1 triệu VÀ trường hợp xấu (chi sinh hoạt +15%) không tháng nào âm.
+ * - Căng: các trường hợp còn lại.
  */
-export function ket_luan(balances: number[], thangMua: number): KetLuan {
+export function ket_luan(balances: number[], thangMua: number, balancesXau: number[] = balances): KetLuan {
   if (balances.some((b) => b < 0)) return 'not_yet';
   const tuThangMua = balances.slice(thangMua - 1);
-  return tuThangMua.every((b) => b >= NGUONG_AN_TOAN) ? 'buy' : 'consider';
+  return tuThangMua.every((b) => b >= NGUONG_AN_TOAN) && balancesXau.every((b) => b >= 0) ? 'buy' : 'consider';
 }
 
 const tienNgan = (x: number) => `${Math.round(x).toLocaleString('vi-VN').replace(/,/g, '.')}đ`;
 
-/** Lý do của kết luận, do code viết (AI chỉ nhắc lại): tháng âm, hoặc tháng còn dưới 1 triệu từ tháng mua. */
-export function ly_do_ket_luan(balances: number[], thangMua: number): string {
-  const am = balances.flatMap((b, i) => (b < 0 ? [`T${i + 1} (${tienNgan(b)})`] : []));
-  if (am.length) return `Số dư bị âm ở ${am.join(', ')}.`;
+/**
+ * Lý do của kết luận, do code viết (AI chỉ nhắc lại): tháng thiếu tiền, tháng còn dưới 1 triệu từ tháng mua,
+ * hoặc trường hợp xấu (chi sinh hoạt +15%) bị thiếu. Không bao giờ viết số tiền âm.
+ */
+export function ly_do_ket_luan(balances: number[], thangMua: number, balancesXau: number[] = balances): string {
+  const am = balances.flatMap((b, i) => (b < 0 ? [`T${i + 1} (thiếu ${tienNgan(-b)})`] : []));
+  if (am.length) return `Tiền không đủ ở ${am.join(', ')}.`;
   const mong = balances.flatMap((b, i) => (i + 1 >= thangMua && b < NGUONG_AN_TOAN ? [`T${i + 1} (còn ${tienNgan(b)})`] : []));
-  if (mong.length) return `Không âm, nhưng cuối ${mong.join(', ')} còn dưới ${tienNgan(NGUONG_AN_TOAN)} để dự phòng.`;
-  return `Từ tháng mua trở đi, cuối tháng nào cũng còn ít nhất ${tienNgan(NGUONG_AN_TOAN)}.`;
+  if (mong.length) return `Không thiếu, nhưng cuối ${mong.join(', ')} còn dưới ${tienNgan(NGUONG_AN_TOAN)} để dự phòng.`;
+  const xau = balancesXau.flatMap((b, i) => (b < 0 ? [`T${i + 1} (thiếu ${tienNgan(-b)})`] : []));
+  if (xau.length) return `Trường hợp thường vẫn đủ, nhưng nếu chi sinh hoạt tăng 15% thì thiếu ở ${xau.join(', ')}.`;
+  return `Từ tháng mua trở đi, cuối tháng nào cũng còn ít nhất ${tienNgan(NGUONG_AN_TOAN)}, kể cả khi chi sinh hoạt tăng 15%.`;
 }
 
 export function mo_phong_mua(
@@ -268,8 +303,9 @@ export function mo_phong_mua(
     no: them.no ? [...hoSo.no, ...them.no] : hoSo.no,
   };
   const balances = du_bao(hoSoMoi, soThang).map((t) => t.balance);
+  const balancesXau = du_bao(ho_so_xau(hoSoMoi), soThang).map((t) => t.balance);
   const moods = tam_trang(hoSoMoi, soThang).map((t) => t.muc);
-  return { phuongAn, thangMua, moiKy, soKy, tongLai, balances, moods, verdict: ket_luan(balances, thangMua) };
+  return { phuongAn, thangMua, moiKy, soKy, tongLai, balances, balancesXau, moods, verdict: ket_luan(balances, thangMua, balancesXau) };
 }
 
 // ---------- lai_that: lãi thật của ưu đãi ----------

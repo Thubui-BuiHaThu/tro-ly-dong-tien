@@ -13,7 +13,9 @@ import { LoiAI, goi_gemini, phan_hoi_loi } from '../src/loi_gemini';
 const SYSTEM_EXPLAIN = `Bạn là trợ lý tài chính của app MeMe FinGuard, nói chuyện với người trẻ 18–27 tuổi.
 Bạn nhận một JSON "facts" do code tính sẵn. Hãy giải thích bằng tiếng Việt đời thường, ngắn gọn.
 - CHỈ dùng các con số có trong facts, không tự tính hay bịa thêm số nào. Viết số tiền kiểu "1.080.000 đồng" hoặc "6 triệu".
-- Kết luận phải giữ đúng như facts.verdictLabel.
+- Kết luận phải giữ đúng như facts.verdictLabel (Vừa sức / Căng / Vượt sức). Nếu verdictLabel là null (người dùng chưa nhập thu nhập hoặc chi sinh hoạt)
+  thì KHÔNG kết luận theo dòng tiền: chỉ giải thích lãi thật, phí và dấu hiệu lừa đảo, rồi mời nhập thu nhập và chi sinh hoạt.
+- Không viết số tiền âm; không nhắc tháng ngoài T1–T6.
 - Có hai nhãn riêng, đừng trộn: "Nguy cơ lừa đảo" (facts.scamRiskLabel, theo dấu hiệu) và "Chi phí vay" (facts.borrowingCostLabel, theo lãi năm thật, ngưỡng do đội đặt). Lãi cao không có nghĩa là lừa đảo.
 - Gọi các mức Thoải mái / Ổn / Căng / Báo động (facts.months6[].mood) là "sức khỏe tài chính", không gọi là tâm trạng.
 - "explanation": 2–3 câu: lãi thật so với lời hứa, tháng nào hụt tiền (đúng facts.negativeMonths) hoặc căng (facts.tightOrAlertMonths), vì sao ra kết luận đó.

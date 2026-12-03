@@ -44,7 +44,7 @@ describe('Ưu đãi "lãi 0%, phí 80k/tháng" trên dòng tiền của Linh', (
     assert.equal(lamTron2(pt.laiNam), 0.27);
   });
 
-  it('Kết luận Chưa nên, tháng 1 âm 580.000', () => {
+  it('Kết luận Vượt sức, tháng 1 âm 580.000', () => {
     assert.equal(pt.ketQua.verdict, 'not_yet');
     assert.equal(pt.ketQua.balances[0], -580_000);
   });
@@ -52,12 +52,12 @@ describe('Ưu đãi "lãi 0%, phí 80k/tháng" trên dòng tiền của Linh', (
   it('Tâm trạng 3 tháng đầu báo động', () => {
     // (10tr − 3,5tr − 2,5tr − 1,08tr) ÷ 3,5tr = 0,83
     assert.deepEqual(pt.tamTrang.slice(0, 3).map((t) => t.muc), ['alert', 'alert', 'alert']);
-    assert.equal(lamTron2(pt.tamTrang[0].chiSo), 0.83);
+    assert.equal(lamTron2(pt.tamTrang[0].chiSo ?? NaN), 0.83);
   });
 
-  it('Cách khác: mua tiền mặt cuối tháng 6 là Nên', () => {
+  it('Cách khác: mua tiền mặt cuối tháng 6 là Căng (trường hợp xấu T1–T3 thiếu), biên dày nhất', () => {
     assert.equal(pt.choMua?.thangMua, 6);
-    assert.equal(pt.choMua?.verdict, 'buy');
+    assert.equal(pt.choMua?.verdict, 'consider');
   });
 });
 
@@ -127,7 +127,7 @@ describe('Đề xuất hành động', () => {
     assert.deepEqual(lich_de_danh(HO_SO_LINH, 6_000_000, 6), [500_000, 500_000, 500_000, 1_500_000, 3_000_000, 0]);
   });
 
-  it('Trả góp Chưa nên → kế hoạch để dành, mua cuối T6, nhắc để dành và nhắc mua', () => {
+  it('Trả góp Vượt sức → kế hoạch để dành, mua cuối T6, nhắc để dành và nhắc mua', () => {
     const hd = de_xuat_hanh_dong(HO_SO_LINH, LAI_0_PHI_80K, pt, homNay, null);
     assert.equal(hd.type, 'saving_plan');
     assert.equal(hd.plan?.buy_month, 6);

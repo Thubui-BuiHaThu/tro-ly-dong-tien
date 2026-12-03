@@ -58,7 +58,7 @@ export type TraLoiChat = {
   history: TinNhan[];
   pendingItems: KhoanCho[];
   proposedAction: (HanhDong & { tieuDe: string }) | null;
-  simulation: { verdict: string; balances: number[]; moods: string[] } | null;
+  simulation: { verdict: string; balances: number[]; balancesXau?: number[]; moods: string[] } | null;
 };
 
 export function chat(message: string, history: TinNhan[], hoSo: HoSo) {

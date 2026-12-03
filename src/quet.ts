@@ -2,7 +2,7 @@
 import { GHI_CHU_CHI_PHI_VAY, NHAN_DAU_HIEU_OPS, NHAN_KIEU, hai_nhan, ten_mien } from './ops';
 import { type DauHieu, type LoaiDauHieu, type UuDai, NHAN_DAU_HIEU, cac_ky_tra, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
 import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
-import { type HoSo, type Khoan, type No, NHAN_KET_LUAN, TAM_TRANG, lai_that } from './tinh_toan';
+import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo, type Khoan, type No, NHAN_KET_LUAN, NHAN_PHAN_THIEU, TAM_TRANG, lai_that, phan_thieu } from './tinh_toan';
 
 export class LoiDauVao extends Error {}
 
@@ -79,15 +79,23 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
 
   const nhan = hai_nhan(dauHieu.map((d) => d.kind as LoaiDauHieu), laiNam);
 
+  // Dòng tiền gửi kèm nhưng thu nhập hoặc chi sinh hoạt bằng 0: không kết luận (tránh chia cho 0, số vô nghĩa).
+  const thieu = hoSo ? phan_thieu(hoSo) : [];
   let verdict = null;
-  if (hoSo && duSo) {
+  if (hoSo && duSo && thieu.length === 0) {
     const pt = phan_tich(hoSo, u);
     verdict = {
       code: pt.ketQua.verdict,
       label: NHAN_KET_LUAN[pt.ketQua.verdict],
       balancesEnd: pt.ketQua.balances.map(tron),
+      balancesEndWorstCase: pt.ketQua.balancesXau.map(tron),
       negativeMonths: pt.ketQua.balances.flatMap((b, i) => (b < 0 ? [i + 1] : [])),
-      financialHealth: pt.tamTrang.map((t) => ({ month: t.month, level: TAM_TRANG[t.muc].nhan, index: Math.round(t.chiSo * 100) / 100 })),
+      financialHealth: pt.tamTrang.map((t) => ({
+        month: t.month,
+        level: TAM_TRANG[t.muc].nhan,
+        index: t.chiSo === null ? null : Math.round(t.chiSo * 100) / 100,
+        shortfallPerMonth: t.thieuThang > 0 ? tron(t.thieuThang) : null,
+      })),
       alertMonths: thang_bao_dong(hoSo, pt).map((b) => b.thang),
       waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, label: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
     };
@@ -124,9 +132,12 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
       : null,
     verdict,
     notes: [
-      hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Nên / Cân nhắc / Chưa nên.',
+      hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Vừa sức / Căng / Vượt sức.',
+      thieu.length ? `cashflow chưa có ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')} (bằng 0), nên chưa kết luận theo dòng tiền.` : null,
+      verdict ? GHI_CHU_BIEN_AN_TOAN : null,
       doc.status === 'need_more_info' ? 'Thiếu số để tính lãi thật; hỏi lại người dùng phần trong "question".' : null,
       GHI_CHU_CHI_SO,
+      GHI_CHU_THAM_KHAO,
     ].filter(Boolean),
   };
 }

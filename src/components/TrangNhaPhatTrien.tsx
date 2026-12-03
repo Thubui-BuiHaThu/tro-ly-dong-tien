@@ -57,7 +57,7 @@ const BODY: [string, string, string][] = [
   ['text', 'chuỗi, tuỳ chọn*', 'Chữ của quảng cáo trả góp, lời mời vay hoặc tin nhắn (tối đa 5.000 ký tự).'],
   ['imageBase64', 'chuỗi, tuỳ chọn*', 'Ảnh chụp, mã base64 (chấp nhận cả dạng data:image/...;base64,...).'],
   ['mimeType', 'chuỗi, tuỳ chọn', 'image/jpeg (mặc định), image/png, image/webp, image/heic, image/heif.'],
-  ['cashflow', 'object, tuỳ chọn', 'Dòng tiền hàng tháng của người dùng. Có thì API trả thêm kết luận Nên / Cân nhắc / Chưa nên.'],
+  ['cashflow', 'object, tuỳ chọn', 'Dòng tiền hàng tháng của người dùng. Có thì API trả thêm kết luận Vừa sức / Căng / Vượt sức. Thu nhập hoặc chi sinh hoạt bằng 0 thì verdict là null kèm ghi chú.'],
   ['cashflow.monthlyIncome', 'số (đồng)', 'Thu nhập mỗi tháng.'],
   ['cashflow.monthlyFixedCosts', 'số (đồng)', 'Chi cố định mỗi tháng (nhà, điện nước, đi lại...).'],
   ['cashflow.monthlyLivingCosts', 'số (đồng)', 'Chi sinh hoạt định tiêu mỗi tháng.'],
@@ -73,7 +73,7 @@ const TRA_VE: [string, string][] = [
   ['redFlags, domains', 'Dấu hiệu lừa đảo (đòi phí trước, hỏi OTP/mật khẩu, link lạ, khác) và tên miền trong nội dung.'],
   ['fraudRisk', 'Nguy cơ lừa đảo, theo dấu hiệu: thap / trung_binh / cao, điểm, kiểu lừa đảo nghi ngờ và các tín hiệu đã cộng điểm.'],
   ['borrowingCost', 'Chi phí vay, theo lãi năm thật: dưới 10% thap, 10–20% trung_binh, trên 20% cao (ngưỡng do đội MeMe FinGuard đặt). null nếu chưa tính được lãi.'],
-  ['verdict', 'Chỉ khi gửi cashflow và đủ số: nen / can_nhac / chua_nen, số dư cuối 6 tháng, tháng âm, sức khỏe tài chính từng tháng, tháng rơi vào Báo động, phương án chờ mua trả thẳng.'],
+  ['verdict', 'Chỉ khi gửi cashflow có thu nhập và chi sinh hoạt: code buy / consider / not_yet, label Vừa sức / Căng / Vượt sức, số dư cuối 6 tháng (balancesEnd) và trường hợp xấu (balancesEndWorstCase: chi sinh hoạt +15%, giả định của đội; buy chỉ khi trường hợp xấu không tháng nào âm), tháng âm, sức khỏe tài chính từng tháng, tháng rơi vào Báo động, phương án chờ mua trả thẳng.'],
   ['notes', 'Ghi chú cho bên tích hợp.'],
 ];
 
@@ -133,7 +133,7 @@ export function TrangNhaPhatTrien({ onVe }: { onVe: () => void }) {
       <Text style={styles.h1}>API soi ưu đãi và tin nhắn (bản demo)</Text>
       <Text style={styles.muted}>
         Gửi chữ hoặc ảnh của một quảng cáo trả góp, lời mời vay hay tin nhắn. API đọc các con số, tính lãi năm thật, tìm dấu hiệu lừa
-        đảo, trả hai nhãn riêng “Nguy cơ lừa đảo” và “Chi phí vay”; nếu kèm dòng tiền hằng tháng thì kết luận Nên / Cân nhắc / Chưa nên. Dùng đúng phần đọc và phần tính
+        đảo, trả hai nhãn riêng “Nguy cơ lừa đảo” và “Chi phí vay”; nếu kèm dòng tiền hằng tháng thì kết luận Vừa sức / Căng / Vượt sức. Dùng đúng phần đọc và phần tính
         của app MeMe FinGuard.
       </Text>
 
@@ -183,10 +183,10 @@ export function TrangNhaPhatTrien({ onVe }: { onVe: () => void }) {
         <Text style={styles.p}>
           1) Người dùng chọn “Thanh toán trả góp” cho một đơn hàng. 2) Server của ví gửi chữ của gói trả góp (giá, số kỳ, lãi, phí) và
           dòng tiền mà người dùng đã đồng ý chia sẻ tới /api/v1/scan. 3) Ví hiện trên màn xác nhận: lãi năm thật, tổng tiền trả thêm, và
-          kết luận. 4) Nếu verdict.code là chua_nen hoặc có alertMonths, hiện cảnh báo trước nút thanh toán và gợi ý phương án trong
+          kết luận. 4) Nếu verdict.code là not_yet hoặc có alertMonths, hiện cảnh báo trước nút thanh toán và gợi ý phương án trong
           waitAndPayCash; người dùng vẫn được quyền tiếp tục.
         </Text>
-        <Code>{`if (kq.verdict?.code === 'chua_nen' || kq.verdict?.alertMonths.length) hienCanhBao(kq);
+        <Code>{`if (kq.verdict?.code === 'not_yet' || kq.verdict?.alertMonths.length) hienCanhBao(kq);
 hienDong('Lãi năm thật', kq.realCost.realYearlyRatePercent + '%');
 hienDong('Trả thêm', kq.realCost.extraCost);
 hienDong('Chi phí vay', kq.borrowingCost?.label);  // tách riêng với nguy cơ lừa đảo`}</Code>
@@ -214,7 +214,7 @@ hienDong('Chi phí vay', kq.borrowingCost?.label);  // tách riêng với nguy c
         </Text>
         <Text style={styles.p}>• Nội dung được gửi tới Gemini (Google) để đọc. Đừng gửi số tài khoản, mật khẩu hay mã OTP thật.</Text>
         <Text style={styles.p}>
-          • Kết quả chỉ để tham khảo, không phải lời khuyên tài chính. Sức khỏe tài chính là chỉ số tự đánh giá, không phải điểm tín dụng.
+          • Thông tin tham khảo, không phải tư vấn tài chính. Sức khỏe tài chính là chỉ số tự đánh giá, không phải điểm tín dụng.
         </Text>
         <Text style={styles.p}>• Đây là bản demo cho cuộc thi: không cam kết thời gian hoạt động, có thể đổi key hoặc giới hạn.</Text>
       </View>

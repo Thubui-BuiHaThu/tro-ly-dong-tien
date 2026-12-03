@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { bat_dau_trong, reset_demo, xoa_du_lieu_cua_toi, xoa_du_lieu_mau } from '../du_lieu';
+import { reset_du_lieu, xoa_du_lieu_cua_toi, xoa_du_lieu_mau } from '../du_lieu';
+import { co_du_lieu_mau } from '../nhap_nhanh';
+import type { HoSo } from '../tinh_toan';
 
-type Viec = 'xoa_mau' | 'trong' | 'reset' | 'xoa';
+type Viec = 'xoa_mau' | 'reset' | 'xoa';
 
 const NUT: { viec: Viec; nhan: string; giaiThich: string; nguy?: boolean }[] = [
-  { viec: 'xoa_mau', nhan: 'Xóa dữ liệu mẫu của Linh', giaiThich: 'Chỉ xóa các khoản mẫu của Linh, giữ nguyên khoản bạn đã thêm.' },
-  { viec: 'trong', nhan: 'Bắt đầu trống', giaiThich: 'Xóa mọi khoản, kế hoạch, lời nhắc (cả của bạn lẫn của Linh) để nhập lại từ đầu. Không nạp lại dữ liệu Linh.' },
-  { viec: 'reset', nhan: 'Nạp lại dữ liệu Linh', giaiThich: 'Xóa mọi thứ bạn đã lưu rồi nạp lại dữ liệu mẫu của Linh.' },
+  { viec: 'xoa_mau', nhan: 'Xóa dữ liệu mẫu cũ (Linh)', giaiThich: 'Phiên này còn khoản mẫu của Linh từ bản cũ. Chỉ xóa các khoản đó, giữ khoản của bạn.' },
+  { viec: 'reset', nhan: 'Reset', giaiThich: 'Xóa mọi khoản, kế hoạch, lời nhắc bạn đã lưu để nhập lại từ đầu. Không nạp dữ liệu mẫu nào; phiên vẫn giữ.' },
   { viec: 'xoa', nhan: 'Xóa dữ liệu của tôi', giaiThich: 'Xóa vĩnh viễn toàn bộ dữ liệu và phiên dùng thử này, quay về màn đầu.', nguy: true },
 ];
 
 /** Quản lý dữ liệu; mỗi nút phải bấm lần hai để xác nhận. */
-export function QuanLyDuLieu({ onDaReset, onDaXoa }: { onDaReset: () => void; onDaXoa: () => void }) {
+export function QuanLyDuLieu({ hoSo, onDaReset, onDaXoa }: { hoSo: HoSo; onDaReset: () => void; onDaXoa: () => void }) {
   const [hoi, setHoi] = useState<Viec | null>(null);
   const [dang, setDang] = useState<Viec | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
@@ -33,13 +34,9 @@ export function QuanLyDuLieu({ onDaReset, onDaXoa }: { onDaReset: () => void; on
         const n = await xoa_du_lieu_mau();
         setXong(n > 0 ? `Đã xóa ${n} khoản mẫu của Linh; các khoản của bạn vẫn giữ.` : 'Không còn khoản mẫu nào của Linh.');
         onDaReset();
-      } else if (v === 'trong') {
-        await bat_dau_trong();
-        setXong('Đã xóa hết. Vào tab Trò chuyện để kể thu nhập, chi phí, nợ của bạn.');
-        onDaReset();
       } else if (v === 'reset') {
-        await reset_demo();
-        setXong('Đã đưa về dữ liệu mẫu của Linh.');
+        await reset_du_lieu();
+        setXong('Đã xóa dữ liệu của bạn. Bấm “Nhập nhanh” ở trên hoặc kể ở tab Trò chuyện để nhập lại.');
         onDaReset();
       } else {
         await xoa_du_lieu_cua_toi();
@@ -60,7 +57,7 @@ export function QuanLyDuLieu({ onDaReset, onDaXoa }: { onDaReset: () => void; on
         Dữ liệu lưu theo phiên ẩn danh của trình duyệt này; chỉ bạn đọc được (Row Level Security theo user_id).
       </Text>
       <View style={styles.luoi}>
-        {NUT.map((n) => (
+        {NUT.filter((n) => n.viec !== 'xoa_mau' || co_du_lieu_mau(hoSo)).map((n) => (
           <Pressable
             key={n.viec}
             style={[styles.btn, n.nguy ? styles.xoa : styles.phu, dang !== null && styles.tat]}

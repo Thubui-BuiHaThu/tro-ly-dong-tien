@@ -2,7 +2,7 @@
 //   Header: x-api-key: <key demo>   Content-Type: application/json
 //   Body:   { text?: string, imageBase64?: string, mimeType?: string, cashflow?: {...} }
 // Đọc ưu đãi / tin nhắn bằng ĐÚNG code của api/offer (src/doc_uu_dai), rồi tính lãi năm thật, dấu hiệu lừa đảo,
-// mức rủi ro và (nếu có dòng tiền) kết luận Nên / Cân nhắc / Chưa nên bằng các hàm của app (src/quet).
+// mức rủi ro và (nếu có dòng tiền) kết luận Vừa sức / Căng / Vượt sức bằng các hàm của app (src/quet).
 // Không lưu nội dung, ảnh hay key; chỉ lưu thời điểm gọi + mã băm của key để giới hạn số lần mỗi phút.
 import { doc_uu_dai } from '../../src/doc_uu_dai';
 import { GIOI_HAN_MOI_PHUT, bam_key, lay_luot } from '../../src/gioi_han';

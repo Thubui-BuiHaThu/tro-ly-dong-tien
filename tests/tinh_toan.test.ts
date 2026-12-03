@@ -59,7 +59,8 @@ describe('Kịch bản Linh: tiền còn lại cuối tháng (triệu đồng)',
       ten: 'Mua tiền mặt cuối T6',
       phuongAn: { cach: 'cho_mua', thangMua: 6 },
       soDu: [0.5, 1, 1.5, 3, 6, 3],
-      ketLuan: 'buy',
+      // Trường hợp thường đủ, nhưng chi sinh hoạt +15% thì T1–T3 thiếu → Căng (chỉ Vừa sức khi trường hợp xấu không âm).
+      ketLuan: 'consider',
     },
   ];
 
@@ -151,7 +152,7 @@ describe('Tâm trạng tài chính', () => {
   ) => {
     const t = tam_trang(hoSo)[thang - 1];
     assert.equal(lamTronNghin(t.mucPhuHopNgay), mucNgay);
-    assert.equal(lamTron2(t.chiSo), chiSo);
+    assert.equal(lamTron2(t.chiSo ?? NaN), chiSo);
     assert.equal(t.muc, muc);
   };
 

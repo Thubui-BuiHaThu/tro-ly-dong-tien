@@ -58,7 +58,7 @@ describe('Kết quả quét', () => {
     const kq = ket_qua_quet(laptop, doc_dong_tien(LINH_API));
     const app = phan_tich(HO_SO_LINH, laptop.offer);
     assert.equal(kq.verdict?.code, app.ketQua.verdict);
-    assert.equal(kq.verdict?.label, 'Chưa nên');
+    assert.equal(kq.verdict?.label, 'Vượt sức');
     assert.deepEqual(kq.verdict?.balancesEnd, app.ketQua.balances.map(Math.round));
   });
 
@@ -98,10 +98,10 @@ describe('Lỗi từ lần chạy 30 mẫu', () => {
     assert.equal(co_ngu_canh_vay('Chuyển phí bảo hiểm 2.000.000đ trước để được giải ngân'), true);
     assert.equal(co_ngu_canh_vay('Hỗ trợ vay 10tr, đóng trước phí hồ sơ 500k'), true);
   });
-  it('Lý do kết luận do code viết: tai nghe 500k của Linh là Cân nhắc vì T1 còn 0đ', () => {
+  it('Lý do kết luận do code viết: tai nghe 500k của Linh là Căng vì T1 còn 0đ', () => {
     const kq = mo_phong_mua(HO_SO_LINH, 500_000, { cach: 'mua_ngay' });
     assert.equal(kq.verdict, 'consider');
-    assert.equal(ly_do_ket_luan(kq.balances, kq.thangMua), 'Không âm, nhưng cuối T1 (còn 0đ), T2 (còn 500.000đ) còn dưới 1.000.000đ để dự phòng.');
-    assert.match(ly_do_ket_luan(mo_phong_mua(HO_SO_LINH, 6_000_000, { cach: 'mua_ngay' }).balances, 1), /^Số dư bị âm ở T1 \(-5\.500\.000đ\)/);
+    assert.equal(ly_do_ket_luan(kq.balances, kq.thangMua), 'Không thiếu, nhưng cuối T1 (còn 0đ), T2 (còn 500.000đ) còn dưới 1.000.000đ để dự phòng.');
+    assert.match(ly_do_ket_luan(mo_phong_mua(HO_SO_LINH, 6_000_000, { cach: 'mua_ngay' }).balances, 1), /^Tiền không đủ ở T1 \(thiếu 5\.500\.000đ\)/);
   });
 });

@@ -1,4 +1,4 @@
-// Dữ liệu của người dùng trên Supabase: vào dùng thử, nạp dữ liệu mẫu, reset, xóa.
+// Dữ liệu của người dùng trên Supabase: vào dùng thử (bắt đầu trống), luồng khởi đầu, reset, xóa.
 // Mọi lệnh đọc/ghi dùng phiên ẩn danh của trình duyệt; Row Level Security (user_id = auth.uid()) chặn dữ liệu người khác.
 import { HO_SO_LINH } from './linh';
 import { supabase } from './supabase';
@@ -12,54 +12,43 @@ export async function co_phien(): Promise<boolean> {
   return !!data.session;
 }
 
-async function nap_linh() {
-  const { cashflows, debts } = dong_tu_ho_so(HO_SO_LINH);
-  const a = await supabase.from('cashflows').insert(cashflows);
-  if (a.error) throw new Error('Không nạp được dữ liệu mẫu. Bạn thử lại nhé.');
-  const b = await supabase.from('debts').insert(debts);
-  if (b.error) throw new Error('Không nạp được dữ liệu mẫu. Bạn thử lại nhé.');
-}
-
-async function dem_dong(): Promise<number> {
-  const [cf, db] = await Promise.all([
-    supabase.from('cashflows').select('id', { count: 'exact', head: true }),
-    supabase.from('debts').select('id', { count: 'exact', head: true }),
-  ]);
-  if (cf.error || db.error) throw new Error('Không đọc được dữ liệu. Bạn tải lại trang nhé.');
-  return (cf.count ?? 0) + (db.count ?? 0);
-}
-
-// Tránh nạp hai lần khi hai lệnh chạy cùng lúc.
-let dangNap: Promise<void> | null = null;
-
-/** Tài khoản chưa có khoản nào thì nạp dữ liệu của Linh. */
-export function nap_neu_trong(): Promise<void> {
-  if (!dangNap) {
-    dangNap = (async () => {
-      if ((await dem_dong()) === 0) await nap_linh();
-    })().finally(() => {
-      dangNap = null;
-    });
+/** Màn đầu: tạo phiên ẩn danh, bắt đầu trống (không nạp dữ liệu mẫu nào). */
+export async function dung_thu_ngay(): Promise<void> {
+  if (await co_phien()) return;
+  const { error } = await supabase.auth.signInAnonymously();
+  if (error) {
+    throw new Error(
+      error.status === 429
+        ? 'Có quá nhiều lượt dùng thử từ mạng này. Bạn chờ một lúc rồi thử lại nhé.'
+        : 'Không tạo được phiên dùng thử. Bạn kiểm tra mạng rồi thử lại nhé.',
+    );
   }
-  return dangNap;
 }
 
-/**
- * Màn đầu: tạo phiên ẩn danh. voiDuLieuMau = true thì nạp dữ liệu của Linh (nếu tài khoản còn trống);
- * false thì bắt đầu trống để người dùng nhập dữ liệu của chính mình.
- */
-export async function dung_thu_ngay(voiDuLieuMau: boolean): Promise<void> {
-  if (!(await co_phien())) {
-    const { error } = await supabase.auth.signInAnonymously();
-    if (error) {
-      throw new Error(
-        error.status === 429
-          ? 'Có quá nhiều lượt dùng thử từ mạng này. Bạn chờ một lúc rồi thử lại nhé.'
-          : 'Không tạo được phiên dùng thử. Bạn kiểm tra mạng rồi thử lại nhé.',
-      );
-    }
+export type KhoiDau = {
+  /** Thu nhập mỗi tháng (đồng); null = bỏ qua. */
+  thuNhap: number | null;
+  /** Chi sinh hoạt mỗi tháng (đồng); null = bỏ qua. */
+  sinhHoat: number | null;
+  no: { ten: string; moiThang: number; soKy: number }[];
+};
+
+/** Lưu các câu trả lời của luồng khởi đầu 3 bước (người dùng đã bấm chọn, tức là đã xác nhận). */
+export async function luu_khoi_dau(k: KhoiDau): Promise<void> {
+  const cashflows = [
+    ...(k.thuNhap ? [{ type: 'income', name: 'Thu nhập', amount: k.thuNhap, start_month: 1, end_month: null }] : []),
+    ...(k.sinhHoat ? [{ type: 'living', name: 'Chi sinh hoạt', amount: -k.sinhHoat, start_month: 1, end_month: null }] : []),
+  ];
+  if (cashflows.length) {
+    const { error } = await supabase.from('cashflows').insert(cashflows);
+    if (error) throw new Error('Chưa lưu được. Bạn thử lại nhé.');
   }
-  if (voiDuLieuMau) await nap_neu_trong();
+  if (k.no.length) {
+    const { error } = await supabase
+      .from('debts')
+      .insert(k.no.map((n) => ({ name: n.ten, monthly_payment: n.moiThang, months_left: n.soKy, due_day: null })));
+    if (error) throw new Error('Chưa lưu được khoản nợ. Bạn thử lại nhé.');
+  }
 }
 
 export async function doc_ho_so(): Promise<{ hoSo: HoSo; soKhoan: number }> {
@@ -82,19 +71,13 @@ async function xoa_het(): Promise<void> {
   }
 }
 
-/** Nút "Nạp lại dữ liệu Linh": xóa mọi thứ của mình rồi nạp lại dữ liệu mẫu. */
-export async function reset_demo(): Promise<void> {
-  await xoa_het();
-  await nap_linh();
-}
-
-/** Nút "Bắt đầu trống": xóa mọi khoản, kế hoạch, lời nhắc; KHÔNG nạp lại Linh. */
-export async function bat_dau_trong(): Promise<void> {
+/** Nút "Reset": chỉ xóa dữ liệu của người dùng (khoản, kế hoạch, lời nhắc); không nạp dữ liệu mẫu nào. */
+export async function reset_du_lieu(): Promise<void> {
   await xoa_het();
 }
 
 /**
- * Nút "Xóa dữ liệu mẫu của Linh": chỉ xóa các dòng giống hệt dữ liệu mẫu (cùng loại, tên, số tiền / số kỳ),
+ * Nút "Xóa dữ liệu mẫu cũ (Linh)" cho phiên tạo trước khi bỏ dữ liệu mẫu: chỉ xóa các dòng giống hệt dữ liệu mẫu (cùng loại, tên, số tiền / số kỳ),
  * giữ nguyên khoản người dùng tự thêm. Trả về số dòng đã xóa.
  */
 export async function xoa_du_lieu_mau(): Promise<number> {

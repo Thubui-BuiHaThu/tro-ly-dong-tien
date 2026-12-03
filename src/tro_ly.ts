@@ -22,7 +22,10 @@ import {
   TAM_TRANG,
   du_bao,
   mo_phong_mua,
+  GHI_CHU_BIEN_AN_TOAN,
+  NHAN_PHAN_THIEU,
   ly_do_ket_luan,
+  phan_thieu,
   tam_trang,
 } from './tinh_toan';
 
@@ -189,7 +192,7 @@ export const CONG_CU = [
     name: 'mo_phong_mua',
     description:
       'CHỈ dùng khi người dùng HỎI có nên mua / mua được không (món chưa mua). Khoản trả góp người dùng ĐANG trả thì dùng luu_khoan, không dùng công cụ này. ' +
-      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Nên / Cân nhắc / Chưa nên. ' +
+      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Vừa sức / Căng / Vượt sức. ' +
       'cach: mua_ngay (tiền mặt tháng 1), tra_gop (trả góp), cho_mua (để dành rồi mua tiền mặt cuối thang_mua). ' +
       'Trả góp có lãi: cach_tinh_lai = goc_ban_dau hoặc du_no_giam_dan CHỈ KHI người dùng đã nói rõ; chưa nói thì để chua_ro.',
     parameters: {
@@ -290,7 +293,7 @@ export type KetQuaCongCu = {
   result: Record<string, unknown>;
   pendingItems?: KhoanCho[];
   proposedAction?: HanhDong & { tieuDe: string };
-  simulation?: { verdict: string; balances: number[]; moods: string[] };
+  simulation?: { verdict: string; balances: number[]; balancesXau: number[]; moods: string[] };
 };
 
 const tron = (x: number) => Math.round(x);
@@ -325,8 +328,20 @@ function phuong_an(a: Record<string, unknown>): PhuongAnMua {
   throw new LoiCongCu('cach không hợp lệ');
 }
 
+/** Lỗi công cụ khi hồ sơ thiếu thu nhập hoặc chi sinh hoạt: AI phải hỏi đúng phần còn thiếu, không đoán. */
+function can_du_lieu(hoSo: HoSo): void {
+  const thieu = phan_thieu(hoSo);
+  if (thieu.length) {
+    throw new LoiCongCu(
+      `Hồ sơ chưa có ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}, nên chưa dự báo hay kết luận được. ` +
+        'Hãy hỏi người dùng đúng phần còn thiếu (một câu), không đoán số.',
+    );
+  }
+}
+
 export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Date): KetQuaCongCu {
   const a = (args ?? {}) as Record<string, unknown>;
+  if (['du_bao', 'tam_trang', 'mo_phong_mua', 'tao_ke_hoach'].includes(ten)) can_du_lieu(hoSo);
   switch (ten) {
     case 'du_bao':
       return {
@@ -341,7 +356,8 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
           months: tam_trang(hoSo).map((t) => ({
             month: t.month,
             dailyBudget: Math.round(t.mucPhuHopNgay / 1000) * 1000,
-            index: Math.round(t.chiSo * 100) / 100,
+            index: t.chiSo === null ? null : Math.round(t.chiSo * 100) / 100,
+            shortfallPerMonth: t.thieuThang > 0 ? tron(t.thieuThang) : null,
             mood: nhanMuc(t.muc),
           })),
         },
@@ -355,16 +371,18 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: {
           verdict: NHAN_KET_LUAN[kq.verdict],
-          verdictReason: ly_do_ket_luan(kq.balances, kq.thangMua),
+          verdictReason: ly_do_ket_luan(kq.balances, kq.thangMua, kq.balancesXau),
           paymentEachMonth: tron(kq.moiKy),
           months: kq.soKy,
           totalExtraCost: tron(kq.tongLai),
           balancesEnd: kq.balances.map(tron),
+          balancesEndWorstCase: kq.balancesXau.map(tron),
+          worstCaseNote: GHI_CHU_BIEN_AN_TOAN,
           ...cac_thang_xau(kq.balances, kq.moods),
           moods: kq.moods.map(nhanMuc),
           waitAndPayCash: cho ? { buyAtEndOfMonth: cho.thangMua, verdict: NHAN_KET_LUAN[cho.verdict] } : null,
         },
-        simulation: { verdict: NHAN_KET_LUAN[kq.verdict], balances: kq.balances.map(tron), moods: kq.moods.map(nhanMuc) },
+        simulation: { verdict: NHAN_KET_LUAN[kq.verdict], balances: kq.balances.map(tron), balancesXau: kq.balancesXau.map(tron), moods: kq.moods.map(nhanMuc) },
       };
     }
 
@@ -388,25 +406,43 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       if (loi) throw new LoiCongCu(`${loi} Hãy hỏi người dùng phần còn thiếu, không đoán.`);
       const pt = phan_tich(hoSo, u);
       const dauHieu = soi_dau_hieu(typeof a.noi_dung === 'string' ? a.noi_dung : '');
+      const nhan = hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam);
+      const chiPhi = {
+        paymentEachMonth: tron(pt.moiThang),
+        totalPaid: tron(pt.tongTra),
+        extraCost: tron(pt.tonThem),
+        realYearlyRatePercent: Math.round(pt.laiNam * 100),
+        redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+        // Hai nhãn riêng; lãi cao không có nghĩa là lừa đảo.
+        scamRisk: nhan.luaDao.nhan,
+        borrowingCost: nhan.chiPhi?.nhan ?? null,
+        borrowingCostThresholds: GHI_CHU_CHI_PHI_VAY,
+      };
+      // Chưa có thu nhập / chi sinh hoạt: vẫn trả lãi thật và dấu hiệu lừa đảo, không kết luận theo dòng tiền.
+      const thieu = phan_thieu(hoSo);
+      if (thieu.length) {
+        return {
+          result: {
+            ...chiPhi,
+            verdict: null,
+            missingForVerdict: thieu.map((t) => NHAN_PHAN_THIEU[t]),
+            note: 'Chưa kết luận Vừa sức / Căng / Vượt sức vì hồ sơ thiếu dữ liệu: nêu lãi thật và dấu hiệu, rồi hỏi người dùng phần còn thiếu.',
+          },
+        };
+      }
       return {
         result: {
-          paymentEachMonth: tron(pt.moiThang),
-          totalPaid: tron(pt.tongTra),
-          extraCost: tron(pt.tonThem),
-          realYearlyRatePercent: Math.round(pt.laiNam * 100),
           verdict: NHAN_KET_LUAN[pt.ketQua.verdict],
-          verdictReason: ly_do_ket_luan(pt.ketQua.balances, pt.ketQua.thangMua),
+          verdictReason: ly_do_ket_luan(pt.ketQua.balances, pt.ketQua.thangMua, pt.ketQua.balancesXau),
           balancesEnd: pt.ketQua.balances.map(tron),
+          balancesEndWorstCase: pt.ketQua.balancesXau.map(tron),
+          worstCaseNote: GHI_CHU_BIEN_AN_TOAN,
           ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
           moods: pt.tamTrang.map((t) => nhanMuc(t.muc)),
           waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, verdict: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
-          redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
-          // Hai nhãn riêng; lãi cao không có nghĩa là lừa đảo.
-          scamRisk: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).luaDao.nhan,
-          borrowingCost: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).chiPhi?.nhan ?? null,
-          borrowingCostThresholds: GHI_CHU_CHI_PHI_VAY,
+          ...chiPhi,
         },
-        simulation: { verdict: NHAN_KET_LUAN[pt.ketQua.verdict], balances: pt.ketQua.balances.map(tron), moods: pt.tamTrang.map((t) => nhanMuc(t.muc)) },
+        simulation: { verdict: NHAN_KET_LUAN[pt.ketQua.verdict], balances: pt.ketQua.balances.map(tron), balancesXau: pt.ketQua.balancesXau.map(tron), moods: pt.tamTrang.map((t) => nhanMuc(t.muc)) },
       };
     }
 

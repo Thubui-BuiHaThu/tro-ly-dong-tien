@@ -1,34 +1,58 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TheSucKhoe } from './TheSucKhoe';
-import { formatSo, formatSoTien, formatVND } from '../format';
+import { formatKhoang, formatSo, formatSoTien, formatVND } from '../format';
 import { GHI_CHU_CHI_SO } from '../suc_khoe';
-import { type HoSo, type MucTamTrang, TAM_TRANG, du_bao, tam_trang } from '../tinh_toan';
+import {
+  GHI_CHU_BIEN_AN_TOAN,
+  GHI_CHU_THAM_KHAO,
+  type HoSo,
+  type MucTamTrang,
+  NHAN_PHAN_THIEU,
+  type PhanThieu,
+  SO_THANG_DU_BAO,
+  TAM_TRANG,
+  du_bao,
+  ho_so_xau,
+  phan_thieu,
+  tam_trang,
+} from '../tinh_toan';
 
 const RED = '#c0392b';
 const MUC_THEO_THU_TU: MucTamTrang[] = ['comfortable', 'ok', 'tight', 'alert'];
 
-export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; children?: ReactNode }) {
-  const duBao = du_bao(hoSo);
-  const tamTrang = tam_trang(hoSo);
+type Props = { hoSo: HoSo; ten: string; onNhapNhanh: (thieu: PhanThieu[]) => void; children?: ReactNode };
 
-  // Tài khoản trống (chọn bắt đầu trống hoặc đã xóa dữ liệu mẫu): chưa tính gì, chỉ hướng dẫn và nút quản lý dữ liệu.
-  if (hoSo.khoan.length === 0 && hoSo.no.length === 0) {
+export function TongQuan({ hoSo, ten, onNhapNhanh, children }: Props) {
+  const thieu = phan_thieu(hoSo);
+
+  // Thiếu thu nhập hoặc chi sinh hoạt: không dự báo, không tính sức khỏe (tránh chia cho 0 và số âm vô nghĩa).
+  if (thieu.length) {
     return (
       <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Chưa có khoản nào</Text>
+        <View style={[styles.card, styles.canThem]}>
+          <Text style={styles.sectionTitle}>Cần thêm thông tin</Text>
           <Text style={styles.trongText}>
-            Vào tab Trò chuyện và kể như nói chuyện bình thường, ví dụ “lương 9tr mỗi tháng”, “tiền trọ 3tr”, “ăn uống tầm 4tr”, “trả
-            góp điện thoại 1tr2, còn 10 kỳ”. Mỗi khoản hiện thành thẻ để bạn kiểm tra và bấm Xác nhận. Có thu nhập và chi phí rồi, màn này
-            sẽ hiện dòng tiền 6 tháng và sức khỏe tài chính.
+            Để dự báo 6 tháng và tính sức khỏe tài chính, app cần {thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')} của bạn.
+          </Text>
+          <Pressable style={styles.nutChinh} onPress={() => onNhapNhanh(thieu)}>
+            <Text style={styles.nutChinhText}>Nhập nhanh {thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}</Text>
+          </Pressable>
+          <Text style={styles.muted}>
+            Hoặc kể ở tab Trò chuyện, ví dụ “lương 9tr mỗi tháng”, “ăn uống đi lại tầm 4tr”. Soi ưu đãi vẫn dùng được: lãi năm thật và dấu
+            hiệu lừa đảo không cần dòng tiền.
           </Text>
         </View>
+        {(hoSo.khoan.length > 0 || hoSo.no.length > 0) && <DanhSachKhoan hoSo={hoSo} />}
         {children}
       </ScrollView>
     );
   }
+
+  const duBao = du_bao(hoSo);
+  const duBaoXau = du_bao(ho_so_xau(hoSo));
+  const tamTrang = tam_trang(hoSo);
 
   return (
     <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
@@ -42,57 +66,38 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
         <Text style={styles.sectionTitle}>Tiền còn lại và sức khỏe tài chính</Text>
         <View style={[styles.tr, styles.thead]}>
           <Text style={[styles.th, styles.colThang]}>Tháng</Text>
-          <Text style={[styles.th, styles.colTien]}>Còn lại cuối tháng (đ)</Text>
-          <Text style={[styles.th, styles.colTien]}>Phù hợp mỗi ngày (đ)</Text>
+          <Text style={[styles.th, styles.colTien]}>Còn lại cuối tháng, thường – xấu (đ)</Text>
+          <Text style={[styles.th, styles.colTien]}>Được tiêu mỗi ngày (đ)</Text>
           <Text style={[styles.th, styles.colMood]}>Sức khỏe</Text>
         </View>
         {duBao.map((t, i) => {
           const tt = tamTrang[i];
           const muc = TAM_TRANG[tt.muc];
+          const xau = duBaoXau[i].balance;
           return (
             <View key={t.month} style={[styles.tr, i < duBao.length - 1 && styles.rowLine]}>
               <Text style={[styles.tdSmall, styles.colThang, styles.bold]}>T{t.month}</Text>
-              <Text style={[styles.tdSmall, styles.colTien, styles.num, t.balance < 0 && styles.neg]}>
-                {formatSoTien(t.balance)}
+              <Text style={[styles.tdSmall, styles.colTien, styles.num, (t.balance < 0 || xau < 0) && styles.neg]}>
+                {formatKhoang(t.balance, xau)}
               </Text>
-              <Text style={[styles.tdSmall, styles.colTien, styles.num]}>
-                {formatSoTien(Math.round(tt.mucPhuHopNgay / 1000) * 1000)}
-              </Text>
+              {tt.thieuThang > 0 ? (
+                <Text style={[styles.tdSmall, styles.colTien, styles.neg]}>Thiếu {formatSoTien(tt.thieuThang)} đ/tháng</Text>
+              ) : (
+                <Text style={[styles.tdSmall, styles.colTien, styles.num]}>{formatSoTien(Math.round(tt.mucPhuHopNgay / 1000) * 1000)}</Text>
+              )}
               <View style={styles.colMood}>
                 <Text style={styles.tdSmall}>
                   {muc.emoji} {muc.nhan}
                 </Text>
-                <Text style={styles.muted}>chỉ số {formatSo(tt.chiSo)}</Text>
+                <Text style={styles.muted}>chỉ số {tt.chiSo !== null && tt.chiSo < 0 ? 'dưới 0' : formatSo(tt.chiSo)}</Text>
               </View>
             </View>
           );
         })}
+        <Text style={styles.muted}>{GHI_CHU_BIEN_AN_TOAN}</Text>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Dòng tiền hằng tháng</Text>
-        {hoSo.khoan.map((k) => (
-          <View key={k.name} style={[styles.tr, styles.rowLine]}>
-            <Text style={[styles.td, styles.flex1]}>{k.name}</Text>
-            <Text style={[styles.td, styles.num, k.amount < 0 && styles.neg]}>
-              {k.amount > 0 ? '+' : ''}
-              {formatVND(k.amount)}
-            </Text>
-          </View>
-        ))}
-        {hoSo.no.map((n, i) => (
-          <View key={n.name} style={[styles.tr, i < hoSo.no.length - 1 && styles.rowLine]}>
-            <View style={styles.flex1}>
-              <Text style={styles.td}>{n.name}</Text>
-              <Text style={styles.muted}>
-                Trả {lichTra(n.startMonth ?? 1, n.monthsLeft)}
-                {n.dueDay ? `, ngày ${n.dueDay}` : ' · chưa có ngày đến hạn'}
-              </Text>
-            </View>
-            <Text style={[styles.td, styles.num, styles.neg]}>{formatVND(-n.monthlyPayment)}</Text>
-          </View>
-        ))}
-      </View>
+      <DanhSachKhoan hoSo={hoSo} />
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Cách đọc sức khỏe tài chính</Text>
@@ -118,7 +123,7 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
           })}
         </View>
         <Text style={styles.footnote}>
-          {GHI_CHU_CHI_SO} Các ngưỡng là giả định của đội. Nhân vật và số liệu là giả định; app không giữ tiền thật.
+          {GHI_CHU_CHI_SO} Các ngưỡng là giả định của đội; app không giữ tiền thật. {GHI_CHU_THAM_KHAO}
         </Text>
       </View>
       {children}
@@ -126,12 +131,47 @@ export function TongQuan({ hoSo, ten, children }: { hoSo: HoSo; ten: string; chi
   );
 }
 
+function DanhSachKhoan({ hoSo }: { hoSo: HoSo }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.sectionTitle}>Dòng tiền hằng tháng</Text>
+      {hoSo.khoan.map((k) => (
+        <View key={k.name} style={[styles.tr, styles.rowLine]}>
+          <Text style={[styles.td, styles.flex1]}>{k.name}</Text>
+          <Text style={[styles.td, styles.num, k.amount < 0 && styles.neg]}>
+            {k.amount > 0 ? '+' : ''}
+            {formatVND(k.amount)}
+          </Text>
+        </View>
+      ))}
+      {hoSo.no.map((n, i) => (
+        <View key={n.name} style={[styles.tr, i < hoSo.no.length - 1 && styles.rowLine]}>
+          <View style={styles.flex1}>
+            <Text style={styles.td}>{n.name}</Text>
+            <Text style={styles.muted}>
+              Trả {lichTra(n.startMonth ?? 1, n.monthsLeft)}
+              {n.dueDay ? `, ngày ${n.dueDay}` : ' · chưa có ngày đến hạn'}
+            </Text>
+          </View>
+          <Text style={[styles.td, styles.num, styles.neg]}>{formatVND(-n.monthlyPayment)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Lịch trả trong 6 tháng dự báo; kéo dài hơn thì ghi "còn tiếp sau 6 tháng" thay vì nêu tháng ngoài dự báo. */
 function lichTra(tu: number, soThang: number) {
-  return soThang === 1 ? `T${tu}` : `T${tu}–T${tu + soThang - 1}`;
+  const den = tu + soThang - 1;
+  if (den > SO_THANG_DU_BAO) return `T${tu}–T${SO_THANG_DU_BAO}, còn tiếp sau 6 tháng`;
+  return soThang === 1 ? `T${tu}` : `T${tu}–T${den}`;
 }
 
 const styles = StyleSheet.create({
   trongText: { fontSize: 14, color: '#374151', lineHeight: 21 },
+  canThem: { borderWidth: 1, borderColor: '#bfdbfe', backgroundColor: '#eff6ff' },
+  nutChinh: { backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'center', marginTop: 12 },
+  nutChinhText: { color: '#fff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
   page: { padding: 16, paddingBottom: 40 },
   flex1: { flex: 1 },
   subtitle: { color: '#6b7280', fontSize: 14, marginTop: 2, marginBottom: 14 },

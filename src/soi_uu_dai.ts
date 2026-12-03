@@ -196,10 +196,15 @@ export function phan_tich(hoSo: HoSo, u: UuDai): PhanTich {
   };
 }
 
-/** Tháng sớm nhất (T1–T6) mua tiền mặt được "Nên"; nếu không có thì tháng sớm nhất "Cân nhắc". */
+/** Tháng sớm nhất (T1–T6) mua tiền mặt "Vừa sức"; nếu không có thì tháng "Căng" có biên dự phòng dày nhất. */
 export function thang_cho_mua(hoSo: HoSo, gia: number): KetQuaMua | null {
   const cacThang = [1, 2, 3, 4, 5, 6].map((m) => mo_phong_mua(hoSo, gia, { cach: 'cho_mua', thangMua: m }));
-  return cacThang.find((k) => k.verdict === 'buy') ?? cacThang.find((k) => k.verdict === 'consider') ?? null;
+  const vuaSuc = cacThang.find((k) => k.verdict === 'buy');
+  if (vuaSuc) return vuaSuc;
+  // Không tháng nào Vừa sức: chọn tháng Căng có số dư thấp nhất (từ tháng mua) cao nhất, tức biên dự phòng dày nhất.
+  const thapNhat = (k: KetQuaMua) => Math.min(...k.balances.slice(k.thangMua - 1));
+  const cang = cacThang.filter((k) => k.verdict === 'consider');
+  return cang.length ? cang.reduce((tot, k) => (thapNhat(k) > thapNhat(tot) ? k : tot)) : null;
 }
 
 // ---------- Hành động đề xuất (người dùng bấm Đồng ý mới lưu) ----------

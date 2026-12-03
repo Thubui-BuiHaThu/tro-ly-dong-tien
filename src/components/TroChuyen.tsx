@@ -2,8 +2,8 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type TinNhan, type TraLoiChat, chat, dong_y, xac_nhan_khoan } from '../api';
-import { formatSoTien, formatVND } from '../format';
-import type { HoSo } from '../tinh_toan';
+import { formatKhoang, formatSoTien, formatVND } from '../format';
+import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo } from '../tinh_toan';
 import { type KhoanCho, NHAN_LOAI } from '../tro_ly';
 
 const RED = '#c0392b';
@@ -108,17 +108,21 @@ export function TroChuyen({ hoSo, onDaLuu }: { hoSo: HoSo; onDaLuu: () => void }
 }
 
 function TheMoPhong({ sim }: { sim: NonNullable<TraLoiChat['simulation']> }) {
-  const mau = sim.verdict === 'Nên' ? '#1a7f4b' : sim.verdict === 'Cân nhắc' ? '#b7791f' : RED;
+  const mau = sim.verdict === 'Vừa sức' ? '#1a7f4b' : sim.verdict === 'Căng' ? '#b7791f' : RED;
   return (
     <View style={styles.card}>
       <Text style={[styles.verdict, { backgroundColor: mau }]}>{sim.verdict}</Text>
       {sim.balances.map((b, i) => (
         <View key={i} style={styles.rowBetween}>
           <Text style={styles.td}>T{i + 1}</Text>
-          <Text style={[styles.td, b < 0 && styles.neg]}>{formatSoTien(b)} đ</Text>
+          <Text style={[styles.td, (b < 0 || (sim.balancesXau?.[i] ?? 0) < 0) && styles.neg]}>
+            {sim.balancesXau ? formatKhoang(b, sim.balancesXau[i]) : formatSoTien(b)} đ
+          </Text>
           <Text style={[styles.muted, styles.moodCol]}>{sim.moods[i]}</Text>
         </View>
       ))}
+      {sim.balancesXau && <Text style={styles.muted}>Số dư cuối tháng: thường – xấu. {GHI_CHU_BIEN_AN_TOAN}</Text>}
+      <Text style={styles.muted}>{GHI_CHU_THAM_KHAO}</Text>
     </View>
   );
 }
