@@ -100,7 +100,8 @@ export function phan_loai(signals: DauHieuOps[], laiNam: number | null): { kieu:
   let diem = 0;
   if (co('asks_password_otp')) diem += 3;
   if (co('upfront_fee')) diem += 3;
-  if (co('strange_link')) diem += 2;
+  // Link lạ là dấu hiệu yếu (1 điểm): chỉ một dấu hiệu yếu thì nguy cơ Thấp.
+  if (co('strange_link')) diem += 1;
   if (co('other')) diem += 1;
   if (laiNam != null) diem += laiNam > 1 ? 3 : laiNam > 0.5 ? 2 : laiNam > NGUONG_LAI_CAO ? 1 : 0;
   const muc: MucRuiRo = diem >= 5 ? 'cao' : diem >= 2 ? 'trung_binh' : 'thap';
@@ -123,14 +124,20 @@ export function muc_chi_phi_vay(laiNam: number | null | undefined): MucChiPhiVay
   return pt < 10 ? 'thap' : pt <= 20 ? 'trung_binh' : 'cao';
 }
 
+const DAU_HIEU_YEU: DauHieuOps[] = ['strange_link', 'other', 'high_rate'];
+export const LOI_NHAC_GIAY_PHEP =
+  'Chỉ có một dấu hiệu yếu. Trước khi vay, kiểm tra bên cho vay có giấy phép hoạt động (ngân hàng, công ty tài chính được Ngân hàng Nhà nước cấp phép) không.';
+
 /** Hai nhãn cho kết quả soi ưu đãi. Nguy cơ lừa đảo giữ nguyên cách chấm của phan_loai. */
 export function hai_nhan(kinds: LoaiDauHieu[], laiNam: number | null) {
   const lai = laiNam != null && Number.isFinite(laiNam) ? laiNam : null;
   const signals = cac_dau_hieu(kinds, lai);
   const { kieu, diem, muc } = phan_loai(signals, lai);
   const chiPhi = muc_chi_phi_vay(lai);
+  // Chỉ có dấu hiệu yếu (link lạ, dấu hiệu khác, lãi cao) mà nguy cơ Thấp: nhắc kiểm tra giấy phép bên cho vay.
+  const chiDauHieuYeu = signals.length > 0 && signals.every((s) => DAU_HIEU_YEU.includes(s));
   return {
-    luaDao: { muc, nhan: NHAN_RUI_RO[muc], diem, kieu, signals },
+    luaDao: { muc, nhan: NHAN_RUI_RO[muc], diem, kieu, signals, loiNhac: muc === 'thap' && chiDauHieuYeu ? LOI_NHAC_GIAY_PHEP : null },
     chiPhi: chiPhi ? { muc: chiPhi, nhan: NHAN_CHI_PHI_VAY[chiPhi], phanTram: Math.round((lai as number) * 100) } : null,
   };
 }

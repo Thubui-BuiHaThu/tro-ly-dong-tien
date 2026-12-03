@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 import { type DaDoc, LoiDauVao, doc_dong_tien, ket_qua_quet } from '../src/quet';
 import { giay_cho } from '../src/gioi_han';
-import { co_ngu_canh_vay, phan_tich } from '../src/soi_uu_dai';
+import { type UuDai, co_ngu_canh_vay, phan_tich } from '../src/soi_uu_dai';
 import { du_bao, ly_do_ket_luan, mo_phong_mua } from '../src/tinh_toan';
 import { HO_SO_LINH } from '../src/linh';
 
@@ -56,7 +56,7 @@ describe('Kết quả quét', () => {
 
   it('Có dòng tiền: kết luận giống hệt màn Soi ưu đãi của app', () => {
     const kq = ket_qua_quet(laptop, doc_dong_tien(LINH_API));
-    const app = phan_tich(HO_SO_LINH, laptop.offer);
+    const app = phan_tich(HO_SO_LINH, laptop.offer as UuDai);
     assert.equal(kq.verdict?.code, app.ketQua.verdict);
     assert.equal(kq.verdict?.label, 'Vượt sức');
     assert.deepEqual(kq.verdict?.balancesEnd, app.ketQua.balances.map(Math.round));
@@ -77,7 +77,8 @@ describe('Kết quả quét', () => {
     assert.equal(kq.verdict, null);
     assert.equal(kq.fraudRisk.level, 'cao');
     assert.equal(kq.fraudRisk.scamType, 'lua_otp');
-    assert.equal(kq.borrowingCost, null);
+    assert.equal(kq.borrowingCost.label, 'Chưa rõ');
+    assert.equal(kq.borrowingCost.realYearlyRatePercent, null);
     assert.deepEqual(kq.domains, ['vaynhanh-24h.xyz']);
     assert.ok(!JSON.stringify(kq).includes('Vay 30tr duyệt ngay'));
   });

@@ -1,5 +1,5 @@
 // Gọi các hàm server trong api/. Trên web dùng cùng tên miền; có thể đặt EXPO_PUBLIC_API_URL khi chạy thử nơi khác.
-import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai';
+import type { DauHieu, HanhDong, UuDaiNhap } from './soi_uu_dai';
 import type { HoSo } from './tinh_toan';
 import { ngay_iso } from './chi_ngay';
 import type { ChiNgayCho, KhoanCho } from './tro_ly';
@@ -28,7 +28,10 @@ export type KetQuaDoc = {
   status: 'ok' | 'need_more_info';
   question: string;
   missing: string[];
-  offer: UuDai;
+  /** Lãi / phí null = quảng cáo không ghi (chưa rõ), không phải 0. */
+  offer: UuDaiNhap;
+  interestStatus?: 'ghi_ro' | 'ghi_ro_0' | 'suy_ra' | 'chua_ro';
+  interestNote?: string | null;
   monthlyPaymentStated: number;
   redFlags: DauHieu[];
   transcript: string;

@@ -51,7 +51,7 @@ describe('Phân loại và báo cáo', () => {
     const bc = tao_bao_cao({ text: TIN, signals: ['upfront_fee', 'asks_password_otp', 'strange_link', 'bịa'], est_yearly_rate: 0.6, channel: 'zalo' });
     assert.equal(bc.scam_type, 'lua_otp');
     assert.equal(bc.risk_level, 'cao');
-    assert.equal(bc.risk_score, 10);
+    assert.equal(bc.risk_score, 9); // otp 3 + phí trước 3 + link lạ 1 (dấu hiệu yếu) + lãi 60% 2
     assert.deepEqual(bc.signals.sort(), ['asks_password_otp', 'high_rate', 'strange_link', 'upfront_fee']);
     assert.ok(!('user_id' in bc));
     assert.ok(!bc.redacted_text.includes('0912'));

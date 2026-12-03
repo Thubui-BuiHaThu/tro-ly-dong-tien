@@ -20,7 +20,12 @@ Bạn nhận một JSON "facts" do code tính sẵn. Hãy giải thích bằng t
 - Có hai nhãn riêng, đừng trộn: "Nguy cơ lừa đảo" (facts.scamRiskLabel, theo dấu hiệu) và "Chi phí vay" (facts.borrowingCostLabel, theo lãi năm thật, ngưỡng do đội đặt). Lãi cao không có nghĩa là lừa đảo.
 - Gọi các mức Thoải mái / Ổn / Căng / Báo động (facts.months12[].mood) là "sức khỏe tài chính", không gọi là tâm trạng.
 - "explanation": 2–3 câu: lãi thật so với lời hứa, tháng nào hụt tiền (đúng facts.negativeMonths) hoặc căng (facts.tightOrAlertMonths), vì sao ra kết luận đó.
-- Viết chữ thường, không dùng markdown.
+- Viết chữ thường, không dùng markdown. Viết ký hiệu "%" (ví dụ "36%/năm"), không viết chữ "phần trăm".
+- Dấu hiệu lừa đảo: diễn đạt lại thành câu tự nhiên, không chép nhãn kỹ thuật, không viết "URL", không chép nguyên đường link.
+  Link Facebook, Shopee, Zalo... của chính quảng cáo không phải dấu hiệu lừa đảo, đừng nhắc tới như dấu hiệu.
+- Nếu realYearlyRatePercent là null (quảng cáo không ghi lãi): nói rõ "chưa rõ lãi suất, quảng cáo không ghi", KHÔNG nói lãi 0% hay chi phí thấp,
+  và khuyên hỏi bên cho vay lãi suất hoặc số tiền trả mỗi tháng.
+- Nếu facts.licenseReminder có, nhắc kiểm tra bên cho vay có giấy phép không.
 - "alternatives": 1–3 gợi ý cách khác, mỗi gợi ý 1 câu; ưu tiên facts.waitAndPayCash nếu có.
 - Nếu facts.redFlags không rỗng, câu đầu tiên phải cảnh báo rõ, khuyên không chuyển tiền, không đưa OTP hay mật khẩu.
 - Không khuyên mua cổ phiếu, coin hay mã đầu tư cụ thể nào.`;
@@ -34,6 +39,9 @@ const SCHEMA_EXPLAIN = {
   required: ['explanation', 'alternatives'],
 };
 
+/** "36 phần trăm" → "36%" (AI đôi khi viết chữ dù đã dặn). */
+export const viet_gon = (s: string) => s.replace(/(\d+(?:[.,]\d+)?)\s*phần\s*trăm/gi, '$1%');
+
 async function giai_thich(body: Record<string, unknown>) {
   const facts = body.facts;
   if (!facts || typeof facts !== 'object') throw new LoiAI('Thiếu số liệu để giải thích.', 400);
@@ -45,8 +53,8 @@ async function giai_thich(body: Record<string, unknown>) {
     unknown
   >;
   return {
-    explanation: chuoi(raw?.explanation, 1200),
-    alternatives: ds(raw?.alternatives, 3).map((a) => chuoi(a, 300)).filter(Boolean),
+    explanation: viet_gon(chuoi(raw?.explanation, 1200)),
+    alternatives: ds(raw?.alternatives, 3).map((a) => viet_gon(chuoi(a, 300))).filter(Boolean),
   };
 }
 

@@ -1,5 +1,6 @@
 // Soi ưu đãi: phần code thuần sau khi AI đã đọc quảng cáo và người dùng đã xác nhận số.
 // AI chỉ đọc; mọi con số (kỳ trả, lãi thật, số dư, kết luận) đều tính ở đây.
+import { link_dang_ngo } from './link';
 import {
   type HoSo,
   type KetQuaMua,
@@ -53,7 +54,42 @@ export function cac_ky_tra(u: UuDai): number[] {
   return Array.from({ length: u.months }, () => goc + u.monthlyFee);
 }
 
-export function kiem_tra_uu_dai(u: UuDai): string | null {
+/**
+ * Số đọc từ quảng cáo trước khi người dùng xác nhận: lãi và phí có thể CHƯA RÕ (null) khi quảng cáo không ghi.
+ * Không bao giờ coi lãi hay phí không được nêu là 0.
+ */
+export type UuDaiNhap = Omit<UuDai, 'interestRate' | 'monthlyFee' | 'upfrontFee'> & {
+  interestRate: number | null;
+  monthlyFee: number | null;
+  upfrontFee: number | null;
+};
+
+export const CHUA_RO_LAI = 'Chưa rõ lãi suất, quảng cáo không ghi';
+
+/** Đã đủ số (lãi và phí đều đã biết) để tính. */
+export const du_so = (u: UuDaiNhap): u is UuDai => u.interestRate !== null && u.monthlyFee !== null && u.upfrontFee !== null;
+
+/** Quảng cáo ghi rõ lãi 0% ("lãi 0%", "lãi suất 0%", "trả góp 0%", "không lãi", "miễn lãi"). */
+export function ghi_ro_lai_0(chu: string): boolean {
+  return /lai(?: suat)?\s*(?:chi\s*|la\s*|uu dai\s*)?0(?:[.,]0+)?\s*(?:%|phan tram)|0\s*%\s*lai|tra gop\s*0\s*%|khong (?:tinh )?lai|mien lai|0 dong lai|interest[- ]free/.test(bo_dau(chu));
+}
+
+/** Người dùng có nói số kỳ này không ("6 tháng", "12 kỳ", "1 năm", "x12"): để AI không tự đoán số kỳ. */
+export function co_noi_so_ky(chu: string, soKy: number): boolean {
+  const s = bo_dau(chu);
+  const theoThang = new RegExp(String.raw`(^|[^\d.,])${soKy}\s*(thang|ky|thg|th\b|t\b)|\bx\s*${soKy}\b`);
+  if (theoThang.test(s)) return true;
+  if (soKy % 12 === 0) return new RegExp(String.raw`(^|[^\d.,])${soKy / 12}\s*nam\b`).test(s) || (soKy === 12 && /\bmot nam\b/.test(s));
+  return false;
+}
+
+/** Lãi tháng (trên gốc ban đầu) suy từ số tiền trả mỗi tháng quảng cáo ghi; không âm. */
+export const lai_tu_tien_thang = (gia: number, soKy: number, moiThang: number, phiThang: number) =>
+  Math.max(0, (moiThang - phiThang - gia / soKy) / gia);
+
+export function kiem_tra_uu_dai(u: UuDai | UuDaiNhap): string | null {
+  if (u.interestRate === null) return `${CHUA_RO_LAI}. Bạn nhập lãi mỗi tháng hoặc số tiền trả mỗi tháng (hỏi bên bán / bên cho vay nếu chưa biết).`;
+  if (u.monthlyFee === null || u.upfrontFee === null) return 'Quảng cáo có nhắc phí nhưng không ghi số tiền. Bạn nhập số phí (hỏi bên bán / bên cho vay nếu chưa biết).';
   if (!(u.price > 0)) return 'Giá mua phải lớn hơn 0.';
   if (!Number.isInteger(u.months) || u.months < 1 || u.months > 60) return 'Số kỳ phải từ 1 đến 60 tháng.';
   if (!(u.interestRate >= 0 && u.interestRate < 1)) return 'Lãi tháng phải từ 0% đến dưới 100%.';
@@ -111,7 +147,7 @@ const bo_dau = (s: string) =>
     .toLowerCase();
 
 /**
- * Tìm 3 dấu hiệu trong plan: đòi phí trước khi giải ngân, hỏi mật khẩu hoặc OTP, link lạ.
+ * Tìm 3 dấu hiệu trong plan: đòi phí trước khi giải ngân, hỏi mật khẩu hoặc OTP, link lạ (tên miền đáng ngờ, xem link.ts).
  * Chỉ là gợi ý; AI cũng trả dấu hiệu riêng và hai nguồn được gộp lại.
  */
 export function soi_dau_hieu(chu: string): DauHieu[] {
@@ -122,8 +158,10 @@ export function soi_dau_hieu(chu: string): DauHieu[] {
     ra.push({ kind: 'asks_password_otp', detail: 'Tin nhắn nhắc tới mật khẩu, OTP hoặc mã xác nhận.' });
   }
 
-  const link = chu.match(/\b(?:https?:\/\/|www\.)\S+|\b[\w-]+\.(?:xyz|top|club|online|site|icu|vip|info|link|click)\b\S*|\b(?:bit\.ly|tinyurl\.com|t\.ly|shorturl\.at)\/\S+/i);
-  if (link) ra.push({ kind: 'strange_link', detail: `Có đường link: ${link[0]}` });
+  // Link chỉ là dấu hiệu khi tên miền đáng ngờ (rút gọn, giả tên, viết gần giống, đuôi hay bị lạm dụng, IP);
+  // link Facebook, Shopee, Zalo… của chính quảng cáo không tính.
+  const link = link_dang_ngo(chu);
+  if (link.length) ra.push({ kind: 'strange_link', detail: link.slice(0, 2).map((l) => l.lyDo).join(' ') });
 
   const coVay = /giai ngan|khoan vay|vay\b|vay tien/.test(s);
   const phiTruoc =

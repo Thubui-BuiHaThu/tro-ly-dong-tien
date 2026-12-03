@@ -1,6 +1,6 @@
 // API công khai /api/v1/scan: dựng kết quả từ phần AI đọc (giống api/offer) bằng đúng các hàm tính của app.
 import { GHI_CHU_CHI_PHI_VAY, NHAN_DAU_HIEU_OPS, NHAN_KIEU, hai_nhan, ten_mien } from './ops';
-import { type DauHieu, type LoaiDauHieu, type UuDai, NHAN_DAU_HIEU, cac_ky_tra, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
+import { CHUA_RO_LAI, type DauHieu, type LoaiDauHieu, type UuDaiNhap, NHAN_DAU_HIEU, cac_ky_tra, du_so, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
 import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
 import { cac_thang_that, thang_that } from './thang';
 import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_DU_BAO_XA, SO_THANG_DU_BAO, thieu_cong_don, GHI_CHU_THAM_KHAO, type HoSo, type Khoan, type No, NHAN_KET_LUAN, NHAN_PHAN_THIEU, TAM_TRANG, lai_that, phan_thieu } from './tinh_toan';
@@ -46,7 +46,8 @@ export type DaDoc = {
   status: 'ok' | 'need_more_info';
   question: string;
   missing: string[];
-  offer: UuDai;
+  offer: UuDaiNhap;
+  interestNote?: string | null;
   monthlyPaymentStated: number;
   interestBasisRead: string;
   redFlags: { kind: string; detail: string }[];
@@ -62,11 +63,13 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
     doc.redFlags.filter((f): f is DauHieu => ['upfront_fee', 'asks_password_otp', 'strange_link', 'other'].includes(f.kind)),
     soi_dau_hieu(doc.sourceText),
   );
-  const duSo = doc.status === 'ok' && !kiem_tra_uu_dai(u);
+  // Lãi hoặc phí chưa rõ (quảng cáo không ghi) thì không tính lãi thật: không coi là 0.
+  const uDu = du_so(u) && doc.status === 'ok' && !kiem_tra_uu_dai(u) ? u : null;
 
   let realCost = null;
   let laiNam: number | null = null;
-  if (duSo) {
+  if (uDu) {
+    const u = uDu;
     const cacKy = cac_ky_tra(u);
     const tongTra = cacKy.reduce((s, p) => s + p, 0) + u.upfrontFee;
     laiNam = lai_that(u.price - u.upfrontFee, cacKy).laiNam;
@@ -83,8 +86,8 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
   // Dòng tiền gửi kèm nhưng thu nhập hoặc chi sinh hoạt bằng 0: không kết luận (tránh chia cho 0, số vô nghĩa).
   const thieu = hoSo ? phan_thieu(hoSo) : [];
   let verdict = null;
-  if (hoSo && duSo && thieu.length === 0) {
-    const pt = phan_tich(hoSo, u);
+  if (hoSo && uDu && thieu.length === 0) {
+    const pt = phan_tich(hoSo, uDu);
     verdict = {
       code: pt.ketQua.verdict,
       label: NHAN_KET_LUAN[pt.ketQua.verdict],
@@ -120,7 +123,9 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
       product: u.product,
       price: u.price,
       months: u.months,
-      interestRatePercentPerMonth: Math.round(u.interestRate * 10000) / 100,
+      /** null: quảng cáo không ghi lãi suất (không phải 0%). */
+      interestRatePercentPerMonth: u.interestRate === null ? null : Math.round(u.interestRate * 10000) / 100,
+      interestNote: u.interestRate === null ? CHUA_RO_LAI : (doc.interestNote ?? null),
       interestBasis: doc.interestBasisRead,
       monthlyFee: u.monthlyFee,
       upfrontFee: u.upfrontFee,
@@ -137,10 +142,11 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
       scamType: nhan.luaDao.kieu,
       scamTypeLabel: NHAN_KIEU[nhan.luaDao.kieu],
       signals: nhan.luaDao.signals.map((s) => ({ code: s, label: NHAN_DAU_HIEU_OPS[s] })),
+      reminder: nhan.luaDao.loiNhac,
     },
     borrowingCost: nhan.chiPhi
       ? { level: nhan.chiPhi.muc, label: nhan.chiPhi.nhan, realYearlyRatePercent: nhan.chiPhi.phanTram, thresholds: GHI_CHU_CHI_PHI_VAY }
-      : null,
+      : { level: null, label: 'Chưa rõ', realYearlyRatePercent: null, thresholds: GHI_CHU_CHI_PHI_VAY },
     verdict,
     notes: [
       hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Vừa sức / Căng / Vượt sức.',

@@ -11,7 +11,11 @@ import {
   NHAN_DAU_HIEU,
   type PhanTich,
   type UuDai,
+  type UuDaiNhap,
+  CHUA_RO_LAI,
   co_trong_chu,
+  du_so,
+  lai_tu_tien_thang,
   de_xuat_hanh_dong,
   gop_dau_hieu,
   kiem_tra_uu_dai,
@@ -52,7 +56,7 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
   const [dangDoc, setDangDoc] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
   const [doc, setDoc] = useState<KetQuaDoc | null>(null);
-  const [uuDai, setUuDai] = useState<UuDai | null>(null);
+  const [uuDai, setUuDai] = useState<UuDaiNhap | null>(null);
   const [daXacNhan, setDaXacNhan] = useState<UuDai | null>(null);
 
   const batDauLai = () => {
@@ -151,7 +155,13 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
 
       {doc?.status === 'need_more_info' && (
         <View style={styles.card}>
-          <Text style={styles.ai}>🤖 {doc.question}</Text>
+          {/* Chưa đủ số vẫn hiện được nguy cơ lừa đảo (theo dấu hiệu); lãi chưa rõ thì Chi phí vay "Chưa rõ", không coi là 0%. */}
+          {doc.offer.interestRate === null && (
+            <Dong nhan="Lãi thật" giaTri={CHUA_RO_LAI} dam />
+          )}
+          <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} laiNam={null} />
+          <DanhSachDauHieu dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} />
+          <Text style={[styles.ai, styles.mt12]}>🤖 {doc.question}</Text>
           <TextInput style={styles.input} placeholder="Trả lời ở đây" value={traLoi} onChangeText={setTraLoi} />
           <Pressable style={[styles.btn, styles.btnChinh]} onPress={gui} disabled={dangDoc || !traLoi.trim()}>
             <Text style={styles.btnChinhText}>Gửi trả lời</Text>
@@ -167,7 +177,7 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
           uuDai={uuDai}
           setUuDai={setUuDai}
           monthlyStated={co_trong_chu(doc.sourceText, doc.monthlyPaymentStated) ? doc.monthlyPaymentStated : 0}
-          onXacNhan={() => setDaXacNhan(uuDai)}
+          onXacNhan={() => du_so(uuDai) && setDaXacNhan(uuDai)}
         />
       )}
 
@@ -189,9 +199,12 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
 // ---------- Thẻ xác nhận số đã đọc ----------
 
 const docSo = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0;
+/** Ô để trống = chưa rõ (null), không phải 0. */
+const docSoHoacNull = (s: string) => (s.replace(/[^\d]/g, '') === '' ? null : docSo(s));
 const docPhanTram = (s: string) => {
-  const n = Number(s.replace(',', '.').replace(/[^\d.]/g, ''));
-  return Number.isFinite(n) ? n / 100 : 0;
+  const t = s.replace(',', '.').replace(/[^\d.]/g, '');
+  const n = Number(t);
+  return t === '' || !Number.isFinite(n) ? null : n / 100;
 };
 
 function TheXacNhan({
@@ -200,14 +213,15 @@ function TheXacNhan({
   monthlyStated,
   onXacNhan,
 }: {
-  uuDai: UuDai;
-  setUuDai: (u: UuDai) => void;
+  uuDai: UuDaiNhap;
+  setUuDai: (u: UuDaiNhap) => void;
   monthlyStated: number;
   onXacNhan: () => void;
 }) {
-  const [laiText, setLaiText] = useState(formatSo(uuDai.interestRate * 100, 2).replace(/,00$/, ''));
+  const [laiText, setLaiText] = useState(uuDai.interestRate === null ? '' : formatSo(uuDai.interestRate * 100, 2).replace(/,00$/, ''));
+  const [moiThangText, setMoiThangText] = useState('');
   const loiNhap = kiem_tra_uu_dai(uuDai);
-  const sua = (p: Partial<UuDai>) => setUuDai({ ...uuDai, ...p });
+  const sua = (p: Partial<UuDaiNhap>) => setUuDai({ ...uuDai, ...p });
 
   return (
     <View style={styles.card}>
@@ -236,14 +250,33 @@ function TheXacNhan({
           style={styles.input}
           inputMode="decimal"
           value={laiText}
+          placeholder="Chưa rõ, quảng cáo không ghi"
           onChangeText={(t) => {
             setLaiText(t);
+            setMoiThangText('');
             const r = docPhanTram(t);
             sua({ interestRate: r, interestBasis: r === 0 ? 'none' : uuDai.interestBasis === 'none' ? 'flat' : uuDai.interestBasis });
           }}
         />
+        {uuDai.interestRate === null && <Text style={styles.loi}>{CHUA_RO_LAI}. Nhập lãi mỗi tháng, hoặc số tiền trả mỗi tháng ở ô dưới.</Text>}
       </O>
-      {uuDai.interestRate > 0 && (
+      <O nhan="Hoặc: số tiền trả mỗi tháng (đồng), app tự tính lãi">
+        <TextInput
+          style={styles.input}
+          inputMode="numeric"
+          value={moiThangText}
+          placeholder="ví dụ 520.000"
+          onChangeText={(t) => {
+            setMoiThangText(t);
+            const m = docSoHoacNull(t);
+            if (m === null || !(uuDai.price > 0) || !(uuDai.months > 0)) return;
+            const r = lai_tu_tien_thang(uuDai.price, uuDai.months, m, uuDai.monthlyFee ?? 0);
+            setLaiText(formatSo(r * 100, 2).replace(/,00$/, ''));
+            sua({ interestRate: r, interestBasis: r === 0 ? 'none' : 'flat' });
+          }}
+        />
+      </O>
+      {(uuDai.interestRate ?? 0) > 0 && (
         <O nhan="Cách tính lãi">
           <View style={styles.chips}>
             {(['flat', 'reducing'] as const).map((c) => (
@@ -262,16 +295,18 @@ function TheXacNhan({
         <TextInput
           style={styles.input}
           inputMode="numeric"
-          value={formatSoTien(uuDai.monthlyFee)}
-          onChangeText={(t) => sua({ monthlyFee: docSo(t) })}
+          value={uuDai.monthlyFee === null ? '' : formatSoTien(uuDai.monthlyFee)}
+          placeholder="Chưa rõ"
+          onChangeText={(t) => sua({ monthlyFee: docSoHoacNull(t) })}
         />
       </O>
       <O nhan="Phí trả trước (đồng)">
         <TextInput
           style={styles.input}
           inputMode="numeric"
-          value={formatSoTien(uuDai.upfrontFee)}
-          onChangeText={(t) => sua({ upfrontFee: docSo(t) })}
+          value={uuDai.upfrontFee === null ? '' : formatSoTien(uuDai.upfrontFee)}
+          placeholder="Chưa rõ"
+          onChangeText={(t) => sua({ upfrontFee: docSoHoacNull(t) })}
         />
       </O>
       {uuDai.promises.length > 0 && (
@@ -347,17 +382,7 @@ function KetQua({
           <Text style={styles.muted}>{GHI_CHU_CHI_SO}</Text>
         </View>
       )}
-      {dauHieu.length > 0 && (
-        <View style={[styles.card, styles.canhBao]}>
-          <Text style={styles.canhBaoTitle}>⚠️ Dấu hiệu lừa đảo cần chú ý</Text>
-          {dauHieu.map((d, i) => (
-            <Text key={i} style={styles.canhBaoText}>
-              • {NHAN_DAU_HIEU[d.kind]}: {d.detail}
-            </Text>
-          ))}
-          <Text style={styles.muted}>Đây chỉ là gợi ý. Không chuyển tiền trước, không đưa OTP hay mật khẩu cho ai.</Text>
-        </View>
-      )}
+      <DanhSachDauHieu dauHieu={dauHieu} />
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
@@ -426,6 +451,21 @@ function KetQua({
   );
 }
 
+function DanhSachDauHieu({ dauHieu }: { dauHieu: DauHieu[] }) {
+  if (!dauHieu.length) return null;
+  return (
+    <View style={[styles.card, styles.canhBao]}>
+      <Text style={styles.canhBaoTitle}>⚠️ Dấu hiệu lừa đảo cần chú ý</Text>
+      {dauHieu.map((d, i) => (
+        <Text key={i} style={styles.canhBaoText}>
+          • {NHAN_DAU_HIEU[d.kind]}: {d.detail}
+        </Text>
+      ))}
+      <Text style={styles.muted}>Đây chỉ là gợi ý. Không chuyển tiền trước, không đưa OTP hay mật khẩu cho ai.</Text>
+    </View>
+  );
+}
+
 function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boolean }) {
   return (
     <View style={styles.rowBetween}>
@@ -439,7 +479,7 @@ function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boole
 const MAU_MUC: Record<MucRuiRo | MucChiPhiVay, string> = { thap: '#15803d', trung_binh: '#b45309', cao: '#b91c1c' };
 
 /** Hai nhãn riêng: Nguy cơ lừa đảo (dấu hiệu, như trước) và Chi phí vay (lãi năm thật, ngưỡng do đội đặt). */
-function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number }) {
+function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | null }) {
   const n = hai_nhan(dauHieu.map((d) => d.kind), laiNam);
   return (
     <View style={styles.mt12}>
@@ -456,11 +496,12 @@ function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number }) {
           {n.chiPhi ? (
             <Text style={[styles.nhanGiaTri, { backgroundColor: MAU_MUC[n.chiPhi.muc] }]}>{n.chiPhi.nhan}</Text>
           ) : (
-            <Text style={[styles.nhanGiaTri, styles.nhanXam]}>Chưa tính được</Text>
+            <Text style={[styles.nhanGiaTri, styles.nhanXam]}>Chưa rõ</Text>
           )}
-          <Text style={styles.nhanChu}>{n.chiPhi ? `Lãi năm thật khoảng ${n.chiPhi.phanTram}%.` : 'Thiếu số để tính lãi năm thật.'}</Text>
+          <Text style={styles.nhanChu}>{n.chiPhi ? `Lãi năm thật khoảng ${n.chiPhi.phanTram}%.` : `${CHUA_RO_LAI} nên chưa tính được lãi năm thật.`}</Text>
         </View>
       </View>
+      {n.luaDao.loiNhac && <Text style={styles.nhacGiayPhep}>ℹ️ {n.luaDao.loiNhac}</Text>}
       <Text style={styles.muted}>{GHI_CHU_CHI_PHI_VAY}</Text>
     </View>
   );
@@ -481,8 +522,9 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean
       totalPaid: Math.round(pt.tongTra),
       extraCost: Math.round(pt.tonThem),
       realYearlyRatePercent: Math.round(pt.laiNam * 100),
-      redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+      redFlags: dauHieu.map((d) => d.detail),
       scamRiskLabel: nhan.luaDao.nhan,
+      licenseReminder: nhan.luaDao.loiNhac,
       borrowingCostLabel: nhan.chiPhi?.nhan ?? null,
       verdictLabel: null,
       missingForVerdict: 'thu nhập hoặc chi sinh hoạt',
@@ -519,8 +561,9 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean
           balancesAfter: formatCacSoDu(pt.choMua.balances, soDuDau),
         }
       : null,
-    redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+    redFlags: dauHieu.map((d) => d.detail),
     scamRiskLabel: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).luaDao.nhan,
+    licenseReminder: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).luaDao.loiNhac,
     borrowingCostLabel: hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam).chiPhi?.nhan ?? null,
   };
 }
@@ -673,6 +716,7 @@ const styles = StyleSheet.create({
   nhanTieuDe: { fontSize: 12, fontWeight: '700', color: '#6b7280', textTransform: 'uppercase' },
   nhanGiaTri: { alignSelf: 'flex-start', color: '#fff', fontWeight: '800', fontSize: 15, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginTop: 4 },
   nhanXam: { backgroundColor: '#9ca3af' },
+  nhacGiayPhep: { fontSize: 13, color: '#1e3a8a', marginTop: 8, lineHeight: 19 },
   nhanChu: { fontSize: 12, color: '#374151', marginTop: 4, lineHeight: 17 },
   baoDong: { backgroundColor: '#fdecea', borderWidth: 1, borderColor: '#f5b7b1' },
   baoDongTitle: { fontSize: 15, fontWeight: '700', color: '#922b21', marginBottom: 6 },

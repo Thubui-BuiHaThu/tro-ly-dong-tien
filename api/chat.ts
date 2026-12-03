@@ -139,6 +139,8 @@ Hôm nay là ${homNayChu}.`;
 HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. Người dùng hỏi về dòng tiền, sức khỏe tài chính hay có nên mua thì hỏi đúng phần này trước (gợi ý họ có thể dùng nút nhập nhanh ở Tổng quan).`
     : coBan;
   const lichSu = doc_lich_su(body.history);
+  // Lời người dùng (không gồm lời AI): công cụ kiểm tra số kỳ có thật do người dùng nói không.
+  const loiNguoiDung = [...lichSu.filter((t) => t.role === 'user').map((t) => t.text), message].join(' | ');
   const input: Buoc[] = [...lichSu.map(buoc_tu_lich_su), { type: 'user_input', content: [{ type: 'text', text: message }] }];
   let pendingDays: ChiNgayCho[] = [];
   let pendingItems: KetQuaCongCu['pendingItems'] = undefined;
@@ -204,7 +206,7 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
         let result: Record<string, unknown>;
         let isError = false;
         try {
-          const kq = chay_cong_cu(ten, c.arguments, hoSo, homNay);
+          const kq = chay_cong_cu(ten, c.arguments, hoSo, homNay, loiNguoiDung);
           result = kq.result;
           congCuThanhCong.add(ten);
           if (kq.pendingItems) {

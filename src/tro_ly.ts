@@ -9,7 +9,9 @@ import { CHI_NGAY_TOI_DA } from './thay_doi';
 import {
   type HanhDong,
   type UuDai,
-  NHAN_DAU_HIEU,
+  CHUA_RO_LAI,
+  co_noi_so_ky,
+  ghi_ro_lai_0,
   ke_hoach_de_danh,
   kiem_tra_uu_dai,
   nhac_no,
@@ -271,7 +273,7 @@ export const CONG_CU = [
         ten: { type: 'string' },
         gia: { ...SO, description: 'Giá hoặc số tiền vay, đồng' },
         so_ky: SO_NGUYEN,
-        lai_thang_phan_tram: { ...SO, description: 'Lãi mỗi tháng, %; 0 nếu lãi 0%' },
+        lai_thang_phan_tram: { ...SO, description: 'Lãi mỗi tháng, %; 0 CHỈ khi nội dung ghi rõ "lãi 0%". Không ghi lãi thì KHÔNG gọi công cụ, hỏi người dùng lãi suất hoặc số tiền trả mỗi tháng.' },
         cach_tinh_lai: { type: 'string', enum: ['none', 'flat', 'reducing', 'unknown'] },
         phi_thang: { ...SO, description: 'Phí cố định mỗi tháng, đồng; 0 nếu không có' },
         phi_truoc: { ...SO, description: 'Phí đóng trước, đồng; 0 nếu không có' },
@@ -382,7 +384,9 @@ const cho_mua_ket_qua = (cho: KetQuaMua | null, homNay: Date) =>
   cho ? { buyAtEndOfMonth: cho.thangMua, buyAtEndOfMonthLabel: thang_that(cho.thangMua, homNay), verdict: NHAN_KET_LUAN[cho.verdict] } : null;
 const nhanMuc = (m: keyof typeof TAM_TRANG) => TAM_TRANG[m].nhan;
 
-function phuong_an(a: Record<string, unknown>): PhuongAnMua {
+const LOI_SO_KY = 'Người dùng chưa nói số kỳ trả góp (số tháng): hãy hỏi người dùng trả trong mấy tháng, không đoán, không tự chọn số kỳ.';
+
+function phuong_an(a: Record<string, unknown>, loiNguoiDung?: string): PhuongAnMua {
   const cach = a.cach;
   if (cach === 'mua_ngay') return { cach: 'mua_ngay' };
   if (cach === 'cho_mua') {
@@ -391,6 +395,7 @@ function phuong_an(a: Record<string, unknown>): PhuongAnMua {
   }
   if (cach === 'tra_gop') {
     if (!soNguyen(a.so_ky, 1, 60)) throw new LoiCongCu('Thiếu số kỳ trả góp: hãy hỏi người dùng, không đoán.');
+    if (loiNguoiDung !== undefined && !co_noi_so_ky(loiNguoiDung, a.so_ky as number)) throw new LoiCongCu(LOI_SO_KY);
     if (typeof a.lai_thang_phan_tram !== 'number' || !(a.lai_thang_phan_tram >= 0) || a.lai_thang_phan_tram >= 100) {
       throw new LoiCongCu('Thiếu lãi suất: hãy hỏi người dùng lãi mỗi tháng bao nhiêu, không đoán.');
     }
@@ -414,7 +419,11 @@ function can_du_lieu(hoSo: HoSo): void {
   }
 }
 
-export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Date): KetQuaCongCu {
+/**
+ * loiNguoiDung: các tin người dùng đã gửi (tin này + lịch sử). Có thì số kỳ AI đưa vào phải có trong lời người dùng.
+ * Không truyền (test, gọi nội bộ) thì bỏ qua kiểm tra này.
+ */
+export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Date, loiNguoiDung?: string): KetQuaCongCu {
   const a = (args ?? {}) as Record<string, unknown>;
   if (['du_bao', 'tam_trang', 'mo_phong_mua', 'tao_ke_hoach'].includes(ten)) can_du_lieu(hoSo);
   switch (ten) {
@@ -448,7 +457,7 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
     case 'mo_phong_mua': {
       if (!soDuong(a.gia)) throw new LoiCongCu('Thiếu giá món đồ: hãy hỏi người dùng, không đoán.');
       const gia = a.gia as number;
-      const kq = mo_phong_mua(hoSo, gia, phuong_an(a));
+      const kq = mo_phong_mua(hoSo, gia, phuong_an(a, loiNguoiDung));
       const cho = thang_cho_mua(hoSo, gia);
       return {
         result: {
@@ -485,6 +494,13 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
         upfrontFee: typeof a.phi_truoc === 'number' ? a.phi_truoc : NaN,
         promises: [],
       };
+      if (loiNguoiDung !== undefined && typeof a.so_ky === 'number' && !co_noi_so_ky(`${loiNguoiDung} ${a.noi_dung ?? ''}`, a.so_ky)) {
+        throw new LoiCongCu(LOI_SO_KY);
+      }
+      // Lãi 0% chỉ khi người dùng / quảng cáo ghi rõ; không ghi lãi thì chưa rõ, không coi là 0.
+      if (lai === 0 && !ghi_ro_lai_0(`${a.noi_dung ?? ''} ${a.ten ?? ''}`)) {
+        throw new LoiCongCu(`${CHUA_RO_LAI}: không được coi là 0%. Hãy hỏi người dùng lãi suất hoặc số tiền phải trả mỗi tháng.`);
+      }
       const loi = kiem_tra_uu_dai(u);
       if (loi) throw new LoiCongCu(`${loi} Hãy hỏi người dùng phần còn thiếu, không đoán.`);
       const pt = phan_tich(hoSo, u);
@@ -495,7 +511,8 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
         totalPaid: tron(pt.tongTra),
         extraCost: tron(pt.tonThem),
         realYearlyRatePercent: Math.round(pt.laiNam * 100),
-        redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
+        redFlags: dauHieu.map((d) => d.detail),
+        licenseReminder: nhan.luaDao.loiNhac,
         // Hai nhãn riêng; lãi cao không có nghĩa là lừa đảo.
         scamRisk: nhan.luaDao.nhan,
         borrowingCost: nhan.chiPhi?.nhan ?? null,

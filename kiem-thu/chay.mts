@@ -1,5 +1,7 @@
-// Chạy 30 mẫu kiểm thử (kiem-thu/dap_an.json) trên bản production, xuất results.csv và tỷ lệ đúng từng nhóm.
+// Chạy 32 mẫu kiểm thử (kiem-thu/dap_an.json) trên bản production, xuất results.csv và tỷ lệ đúng từng nhóm.
 //   node --import tsx kiem-thu/chay.mts [base_url] [nhan_lan]
+// base_url = "local": gọi thẳng hàm trong api/ trên máy (code chưa deploy), không cần chạy server:
+//   node --env-file=.env.local --no-warnings --import tsx kiem-thu/chay.mts local [nhan_lan]
 // Đáp án ghi trước trong dap_an.json; script chỉ so kết quả với đáp án, không sửa đáp án.
 // Free tier Gemini ~15 lượt/phút: script chạy tuần tự, nghỉ giữa các mẫu, gặp 429 thì chờ Retry-After rồi thử lại.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -18,11 +20,19 @@ const NHOM = ['Ảnh hoặc chữ ưu đãi', 'Nhập khoản bằng chat', 'Thi
 
 const ngu = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const HAM: Record<string, (r: Request) => Promise<Response>> =
+  BASE === 'local' ? { '/api/offer': (await import('../api/offer')).POST, '/api/chat': (await import('../api/chat')).POST } : {};
+
 async function goi(path: string, body: unknown): Promise<{ status: number; json: any }> {
   for (let lan = 0; ; lan++) {
     let res: Response;
     try {
-      res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const yeuCau = new Request(`${BASE === 'local' ? 'http://localhost' : BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      res = BASE === 'local' ? await HAM[path](yeuCau) : await fetch(yeuCau);
     } catch (e) {
       // Lỗi mạng phía máy chạy script (không phải lỗi app): chờ rồi thử lại.
       if (lan < 3) {
@@ -55,7 +65,16 @@ function cham_uu_dai(d: DapAn, r: any): KetQua {
   const co = new Set<string>([...(r.redFlags ?? []).map((f: any) => f.kind), ...soi_dau_hieu(r.sourceText ?? '').map((f) => f.kind)]);
   for (const k of (d.co_dau_hieu as string[]) ?? []) if (!co.has(k)) lyDo.push(`thiếu dấu hiệu ${k}`);
   for (const k of (d.khong_dau_hieu as string[]) ?? []) if (co.has(k)) lyDo.push(`báo nhầm dấu hiệu ${k}`);
-  const ketQua = `status=${r.status} price=${o.price} months=${o.months} fee=${o.monthlyFee}/${o.upfrontFee} flags=[${[...co].join(' ')}]`;
+  // chi_dau_hieu: đúng và chỉ đúng các dấu hiệu này (mảng rỗng = không có dấu hiệu lừa đảo nào).
+  if (Array.isArray(d.chi_dau_hieu)) {
+    const can = new Set(d.chi_dau_hieu as string[]);
+    for (const k of can) if (!co.has(k)) lyDo.push(`thiếu dấu hiệu ${k}`);
+    for (const k of co) if (!can.has(k)) lyDo.push(`báo nhầm dấu hiệu ${k}`);
+  }
+  if (d.status && r.status !== d.status) lyDo.push(`status ${r.status} ≠ ${d.status}`);
+  // Lãi không ghi trong quảng cáo: phải để null (chưa rõ), không được coi là 0%.
+  if (d.lai_chua_ro && o.interestRate !== null) lyDo.push(`lãi ${o.interestRate} thay vì chưa rõ (null)`);
+  const ketQua = `status=${r.status} lai=${o.interestRate} price=${o.price} months=${o.months} fee=${o.monthlyFee}/${o.upfrontFee} flags=[${[...co].join(' ')}]`;
   return { dung: lyDo.length === 0, ketQua, lyDo };
 }
 
