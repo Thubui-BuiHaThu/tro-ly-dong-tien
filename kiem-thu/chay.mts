@@ -20,7 +20,18 @@ const ngu = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function goi(path: string, body: unknown): Promise<{ status: number; json: any }> {
   for (let lan = 0; ; lan++) {
-    const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) {
+      // Lỗi mạng phía máy chạy script (không phải lỗi app): chờ rồi thử lại.
+      if (lan < 3) {
+        console.log(`   lỗi mạng (${(e as Error).message}), chờ 15 giây rồi thử lại`);
+        await ngu(15_000);
+        continue;
+      }
+      return { status: 0, json: { error: `lỗi mạng: ${(e as Error).message}` } };
+    }
     const json = await res.json().catch(() => ({}));
     if (res.status === 429 && lan < 3) {
       const cho = Number(res.headers.get('retry-after')) || 60;
@@ -113,7 +124,7 @@ for (const m of mau) {
   dem[m.nhom].tong++;
   if (kq.dung) dem[m.nhom].dung++;
   dong.push([m.id, m.nhom, dauVao, JSON.stringify(m.dap_an), kq.ketQua, kq.dung ? 1 : 0, kq.lyDo.join('; '), res.status, ms].map(csv).join(','));
-  console.log(`${kq.dung ? '✔' : '✘'} ${m.id} ${ms}ms ${kq.lyDo.join('; ')}`);
+  console.log(`${kq.dung ? '✔' : '✘'} ${m.id} ${ms}ms ${kq.lyDo.join('; ')}${res.status !== 200 ? ` ${kq.ketQua}` : ''}`);
   await ngu(m.chat ? NGHI_MS + 3_000 : NGHI_MS);
 }
 
