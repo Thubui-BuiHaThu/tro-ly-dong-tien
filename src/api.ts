@@ -67,7 +67,7 @@ export function chat(message: string, history: TinNhan[], hoSo: HoSo) {
 
 export async function xac_nhan_khoan(items: KhoanCho[]) {
   const token = await lay_token();
-  return post<{ ok: true }>('/api/confirm', { items }, { Authorization: `Bearer ${token}` });
+  return post<{ ok: true; skippedDuplicates?: number }>('/api/confirm', { items }, { Authorization: `Bearer ${token}` });
 }
 
 // ---------- Chia sẻ ẩn danh và bảng cảnh báo /ops ----------

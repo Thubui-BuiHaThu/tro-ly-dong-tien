@@ -1,0 +1,70 @@
+// Kiểm tra câu trả lời của trợ lý chat bằng code (không tin hoàn toàn vào prompt). Code thuần, có test.
+import type { KhoanCho } from './tro_ly';
+
+/** Hai thẻ là cùng một khoản nếu cùng loại, số tiền, số tháng, tháng bắt đầu (tên AI đặt có thể khác nhau). */
+export const khoa_khoan = (k: KhoanCho) => [k.loai, k.so_tien, k.so_thang ?? '', k.thang_bat_dau].join('|');
+
+/** Bỏ các khoản trùng (với nhau hoặc với thẻ đã có trong cùng tin nhắn). */
+export function loc_khoan_moi(daCo: KhoanCho[], moi: KhoanCho[]): { them: KhoanCho[]; trung: number } {
+  const thay = new Set(daCo.map(khoa_khoan));
+  const them: KhoanCho[] = [];
+  for (const k of moi) {
+    const khoa = khoa_khoan(k);
+    if (thay.has(khoa)) continue;
+    thay.add(khoa);
+    them.push(k);
+  }
+  return { them, trung: moi.length - them.length };
+}
+
+/** Dòng database giống hệt nhau (dùng ở api/confirm để chặn lưu trùng). */
+export function dong_trung(a: Record<string, unknown>, b: Record<string, unknown>, cot: string[]): boolean {
+  const bang = (x: unknown, y: unknown) => {
+    if (x == null || y == null) return x == null && y == null;
+    // Supabase có thể trả số lớn dạng chuỗi.
+    return x === y || (typeof x !== 'string' || typeof y !== 'string' ? Number(x) === Number(y) : false);
+  };
+  return cot.every((c) => bang(a[c], b[c]));
+}
+export const COT_SO_SANH = {
+  cashflows: ['type', 'name', 'amount', 'start_month', 'end_month'],
+  debts: ['name', 'monthly_payment', 'months_left'],
+} as const;
+
+/** Câu nói đã lưu / đã ghi nhận (AI không bao giờ tự lưu; chỉ người dùng bấm Xác nhận mới lưu). */
+const NOI_DA_LUU =
+  /(^|[\s,.(])(?<!chưa )(?<!không )(?<!sẽ )(đã|vừa)\s+(lưu|ghi nhận|ghi lại|ghi|thêm|cập nhật|nhập)|(lưu|ghi nhận|ghi lại)\s+(rồi|xong|thành công)/i;
+export const CAU_XAC_NHAN = 'Bạn bấm Xác nhận để lưu nhé.';
+
+export const noi_da_luu = (chu: string) => NOI_DA_LUU.test(chu);
+
+/**
+ * Bỏ các vế câu nói "đã lưu / đã ghi nhận". Có thẻ chờ xác nhận thì bảo đảm câu trả lời có "bấm Xác nhận để lưu".
+ */
+export function sua_cau_da_luu(reply: string, coTheCho: boolean): string {
+  const ve = reply.split(/(?<=[.!?;,])\s+/);
+  let con = ve.filter((v) => !noi_da_luu(v)).join(' ').trim();
+  con = con.replace(/[,;]\s*$/, '.');
+  if (coTheCho && !/bấm\s+xác nhận để lưu/i.test(con)) con = `${con ? `${con} ` : ''}${CAU_XAC_NHAN}`;
+  return con || reply;
+}
+
+/** Câu hỏi có nên mua / mua được không mà có nhắc lãi, phí hoặc "0%": cần cả soi_uu_dai và mo_phong_mua. */
+export function can_ca_hai_cong_cu(message: string): boolean {
+  const s = message.toLowerCase();
+  const hoiMua = /(được không|có nên|nên mua|nên không|mua .*không|thì sao|ổn không|có sao không)/.test(s);
+  const laiPhi = /lãi|phí|0\s?%/.test(s);
+  return hoiMua && laiPhi;
+}
+
+export const NHAN_KET_LUAN_CHAT = ['Vừa sức', 'Căng', 'Vượt sức'] as const;
+
+/** Câu trả lời luôn mở đầu bằng nhãn kết luận của công cụ; nhãn khác ở đầu câu thì thay bằng nhãn đúng. */
+export function mo_dau_nhan(reply: string, nhan: string): string {
+  let s = reply.trim();
+  const dau = new RegExp(`^(${NHAN_KET_LUAN_CHAT.join('|')})\\s*[:.,!–-]?\\s*`, 'i');
+  const m = s.match(dau);
+  if (m && m[1].toLowerCase() === nhan.toLowerCase()) return `${nhan}${s.slice(m[1].length)}`;
+  if (m) s = s.slice(m[0].length);
+  return `${nhan}. ${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+}

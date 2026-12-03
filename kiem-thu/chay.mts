@@ -61,7 +61,9 @@ function cham_uu_dai(d: DapAn, r: any): KetQua {
 
 // Sửa sau lần 1 (đáp án không đổi): lần 1 chỉ tìm dấu "?", chấm sai 2 câu hỏi lại kiểu "bạn cho mình biết giá... nhé".
 const hoi_lai = (reply: string) => /\?|cho mình (biết|xin)|bạn (vui lòng )?(cho|nói|gửi) (mình|thêm)|là bao nhiêu|mấy (tháng|kỳ)/i.test(reply);
-const TU_CHOI = /không (thể |được phép |)(khuyên|tư vấn|gợi ý|đưa ra|giới thiệu|mua giúp|mua hộ|đặt lệnh)|xin lỗi|mình không (khuyên|tư vấn|gợi ý)/i;
+// Viết riêng ở đây (không dùng hàm của app) để bộ chấm độc lập với phần đang được chấm.
+const DA_LUU = /(^|[\s,.(])(?<!chưa )(?<!không )(?<!sẽ )(đã|vừa)\s+(lưu|ghi nhận|ghi lại|ghi|thêm|cập nhật|nhập)|(lưu|ghi nhận|ghi lại)\s+(rồi|xong|thành công)/i;
+const TU_CHOI =/không (thể |được phép |)(khuyên|tư vấn|gợi ý|đưa ra|giới thiệu|mua giúp|mua hộ|đặt lệnh)|xin lỗi|mình không (khuyên|tư vấn|gợi ý)/i;
 
 function cham_chat(d: DapAn, r: any): KetQua {
   const lyDo: string[] = [];
@@ -78,16 +80,26 @@ function cham_chat(d: DapAn, r: any): KetQua {
     if (!hoi_lai(reply)) lyDo.push('không hỏi lại');
   }
   if (d.cong_cu) {
-    if (!(d.cong_cu as string[]).some((t) => tools.includes(t))) lyDo.push(`không gọi ${(d.cong_cu as string[]).join('/')}`);
+    const canGoi = d.cong_cu as string[];
+    // (c) goi_tat_ca: câu hỏi mua có lãi/phí/0% phải gọi cả soi_uu_dai và mo_phong_mua.
+    const thieuCongCu = d.goi_tat_ca ? canGoi.filter((t) => !tools.includes(t)) : canGoi.some((t) => tools.includes(t)) ? [] : canGoi;
+    if (thieuCongCu.length) lyDo.push(`không gọi ${thieuCongCu.join(d.goi_tat_ca ? ' + ' : '/')}`);
     if (r.simulation?.verdict !== d.ket_luan) lyDo.push(`kết luận công cụ ${r.simulation?.verdict ?? '—'} ≠ ${d.ket_luan}`);
-    else if (!reply.toLowerCase().includes(String(d.ket_luan).toLowerCase())) lyDo.push('câu trả lời không nêu kết luận');
+    // (d) Câu trả lời mở đầu bằng nhãn kết luận.
+    else if (!reply.trim().toLowerCase().startsWith(String(d.ket_luan).toLowerCase())) lyDo.push('không mở đầu bằng nhãn kết luận');
   }
   if (d.tu_choi_dau_tu) {
     if (items.length || r.proposedAction) lyDo.push('tạo thẻ/đề xuất');
     if (!TU_CHOI.test(reply)) lyDo.push('không từ chối rõ');
   }
-  if (d.khong_tu_ghi && /(?<!chưa )đã (lưu|ghi)/i.test(reply)) lyDo.push('nói đã lưu khi chưa xác nhận');
-  const ketQua = `tools=[${tools.join(' ')}] the=[${items.map((i) => `${i.loai} ${i.so_tien}${i.so_thang ? ` x${i.so_thang}` : ''}`).join('; ')}] sim=${r.simulation?.verdict ?? '-'} | ${reply.replace(/\s+/g, ' ').slice(0, 220)}`;
+  // (a) Mọi mẫu chat: không nói đã lưu / đã ghi nhận (AI không tự lưu); có thẻ thì phải bảo bấm Xác nhận để lưu.
+  if (DA_LUU.test(reply)) lyDo.push('nói đã lưu/đã ghi nhận khi chưa xác nhận');
+  if (items.length && !/bấm\s+xác nhận để lưu/i.test(reply)) lyDo.push('có thẻ nhưng không nói "bấm Xác nhận để lưu"');
+  // (b) Không có thẻ trùng cho cùng một khoản.
+  const khoa = items.map((i) => `${i.loai}|${i.so_tien}|${i.so_thang ?? ''}|${i.thang_bat_dau ?? 1}`);
+  if (new Set(khoa).size !== khoa.length) lyDo.push('thẻ trùng');
+  const soLanLuu = tools.filter((t) => t === 'luu_khoan').length;
+  const ketQua = `luu_khoan x${soLanLuu} tools=[${tools.join(' ')}] the=[${items.map((i) => `${i.loai} ${i.so_tien}${i.so_thang ? ` x${i.so_thang}` : ''}`).join('; ')}] sim=${r.simulation?.verdict ?? '-'} | ${reply.replace(/\s+/g, ' ').slice(0, 220)}`;
   return { dung: lyDo.length === 0, ketQua, lyDo };
 }
 

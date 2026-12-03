@@ -133,18 +133,28 @@ const docSo = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0;
 function TheXacNhanKhoan({ items: ban_dau, onDaLuu }: { items: KhoanCho[]; onDaLuu: () => void }) {
   const [items, setItems] = useState(ban_dau);
   const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong' | 'bo'>('cho');
+  const [trung, setTrung] = useState(0);
   const [loi, setLoi] = useState<string | null>(null);
   const sua = (i: number, p: Partial<KhoanCho>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const hopLe = items.every((k) => k.so_tien > 0 && (k.loai !== 'debt' || (k.so_thang ?? 0) > 0) && k.ten.trim());
 
   if (trangThai === 'bo') return <Text style={[styles.muted, styles.mb12]}>Đã bỏ, không lưu.</Text>;
-  if (trangThai === 'xong') return <Text style={[styles.daLuu, styles.mb12]}>✅ Đã lưu {items.length} khoản.</Text>;
+  if (trangThai === 'xong') {
+    const luuMoi = items.length - trung;
+    return (
+      <Text style={[styles.daLuu, styles.mb12]}>
+        {luuMoi > 0 ? `✅ Đã lưu ${luuMoi} khoản.` : '✅ Không lưu thêm.'}
+        {trung > 0 ? ` ${trung} khoản đã có sẵn nên không lưu trùng.` : ''}
+      </Text>
+    );
+  }
 
   const luu = async () => {
     setTrangThai('dang');
     setLoi(null);
     try {
-      await xac_nhan_khoan(items);
+      const kq = await xac_nhan_khoan(items);
+      setTrung(kq.skippedDuplicates ?? 0);
       setTrangThai('xong');
       onDaLuu();
     } catch (e) {
