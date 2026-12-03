@@ -25,7 +25,7 @@ const TABS: { id: Tab; nhan: string }[] = [
 export default function App() {
   const [trang, diToi] = useTrang();
   const [tab, setTab] = useState<Tab>('soi');
-  const { trangThai, hoSo, soKhoan, loi, taiLai, thayDoi } = useHoSo();
+  const { trangThai, hoSo, hoSoGoc, tinh, coBangChiNgay, soKhoan, loi, taiLai, thayDoi } = useHoSo();
   // Luồng khởi đầu 3 bước: mở ngay sau khi bấm Bắt đầu (đủ 3 bước), hoặc từ nút nhập nhanh (chỉ phần còn thiếu).
   const [khoiDau, setKhoiDau] = useState<{ chiHoi?: PhanThieu[] } | null>(null);
   const moNhapNhanh = (thieu: PhanThieu[]) => setKhoiDau({ chiHoi: thieu });
@@ -99,12 +99,20 @@ export default function App() {
           <SoiUuDai hoSo={hoSo} onMoOps={() => diToi('ops')} onNhapNhanh={moNhapNhanh} />
         </View>
         <View style={[styles.flex1, tab !== 'chat' && styles.hidden]}>
-          <TroChuyen hoSo={hoSo} onDaLuu={taiLai} />
+          <TroChuyen hoSo={hoSo} hoSoGoc={hoSoGoc} onDaLuu={taiLai} onThayDoi={thayDoi} />
         </View>
         <View style={[styles.flex1, tab !== 'tong_quan' && styles.hidden]}>
-          <TongQuan hoSo={hoSo} ten={`bạn (${soKhoan} khoản)`} onNhapNhanh={moNhapNhanh} onThayDoi={thayDoi}>
+          <TongQuan
+            hoSo={hoSo}
+            hoSoGoc={hoSoGoc}
+            tinh={tinh}
+            coBangChiNgay={coBangChiNgay}
+            ten={`bạn (${soKhoan} khoản)`}
+            onNhapNhanh={moNhapNhanh}
+            onThayDoi={thayDoi}
+          >
             <QuanLyDuLieu
-              hoSo={hoSo}
+              hoSo={hoSoGoc}
               onDaReset={taiLai}
               onDaXoa={() => {
                 setTab('soi');

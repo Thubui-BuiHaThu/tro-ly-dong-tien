@@ -2,6 +2,10 @@
 // App áp dụng ngay vào hồ sơ đang hiện (dự báo và sức khỏe tài chính tính lại liền), rồi mới lưu lên Supabase.
 import type { HoSo, Khoan, No } from './tinh_toan';
 
+/** Chi tiêu một ngày tối đa (đồng), chặn gõ nhầm thêm số 0. */
+export const CHI_NGAY_TOI_DA = 1_000_000_000;
+const NGAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export type ThayDoi =
   | { loai: 'them_khoan'; khoan: Khoan }
   | { loai: 'sua_khoan'; id: number; amount?: number; name?: string }
@@ -9,7 +13,9 @@ export type ThayDoi =
   | { loai: 'them_no'; no: No }
   | { loai: 'sua_no'; id: number; monthlyPayment?: number; monthsLeft?: number; name?: string }
   | { loai: 'xoa_no'; id: number }
-  | { loai: 'so_du'; soDuDau: number };
+  | { loai: 'so_du'; soDuDau: number }
+  /** Đặt tổng chi tiêu của một ngày (soTien null = xóa ngày đó). */
+  | { loai: 'chi_ngay'; ngay: string; soTien: number | null };
 
 export class LoiThayDoi extends Error {}
 
@@ -60,5 +66,14 @@ export function ap_dung(hoSo: HoSo, td: ThayDoi): HoSo {
     case 'so_du':
       if (!soHuuHan(td.soDuDau)) throw new LoiThayDoi('Số dư không hợp lệ.');
       return { ...hoSo, soDuDau: td.soDuDau };
+    case 'chi_ngay': {
+      if (!NGAY.test(td.ngay) || Number.isNaN(new Date(`${td.ngay}T00:00:00`).getTime())) throw new LoiThayDoi('Ngày không hợp lệ.');
+      if (td.soTien !== null && (!Number.isInteger(td.soTien) || td.soTien < 0 || td.soTien > CHI_NGAY_TOI_DA)) {
+        throw new LoiThayDoi('Số tiền chi trong ngày không hợp lệ.');
+      }
+      const con = (hoSo.chiNgay ?? []).filter((c) => c.ngay !== td.ngay);
+      const moi = td.soTien === null ? con : [...con, { ngay: td.ngay, soTien: td.soTien }];
+      return { ...hoSo, chiNgay: moi.sort((a, b) => a.ngay.localeCompare(b.ngay)) };
+    }
   }
 }

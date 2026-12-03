@@ -133,7 +133,7 @@ describe('Chỉ có nợ (không thu nhập, không chi sinh hoạt)', () => {
     const r = chay_cong_cu('soi_uu_dai', UU_DAI_CHAT, CHI_NO, HOM_NAY).result as Record<string, unknown>;
     assert.equal(r.realYearlyRatePercent, 27);
     assert.equal(r.verdict, null);
-    assert.deepEqual(r.missingForVerdict, ['thu nhập hằng tháng', 'chi sinh hoạt hằng tháng']);
+    assert.deepEqual(r.missingForVerdict, ['thu nhập hằng tháng', 'mức chi sinh hoạt ước tính (hoặc chi tiêu của ít nhất 3 ngày)']);
     assert.ok((r.redFlags as string[]).length > 0);
     assert.ok(r.scamRisk);
   });

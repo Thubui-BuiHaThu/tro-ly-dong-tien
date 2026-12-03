@@ -10,10 +10,10 @@ const HOM_NAY = new Date(2026, 11, 2);
 const chay = (ten: string, args: unknown) => chay_cong_cu(ten, args, HO_SO_LINH, HOM_NAY);
 
 describe('Danh sách công cụ theo plan-moi', () => {
-  it('Có đúng 7 công cụ, không có doi_ke_hoach', () => {
+  it('Có đúng 8 công cụ (thêm luu_chi_ngay cho chi tiêu theo ngày), không có doi_ke_hoach', () => {
     assert.deepEqual(
       CONG_CU.map((c) => c.name).sort(),
-      ['du_bao', 'luu_khoan', 'mo_phong_mua', 'soi_uu_dai', 'tam_trang', 'tao_ke_hoach', 'tao_nhac_no'],
+      ['du_bao', 'luu_chi_ngay', 'luu_khoan', 'mo_phong_mua', 'soi_uu_dai', 'tam_trang', 'tao_ke_hoach', 'tao_nhac_no'],
     );
   });
 });

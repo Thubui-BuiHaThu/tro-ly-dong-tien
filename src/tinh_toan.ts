@@ -18,7 +18,12 @@ export type Khoan = {
   startMonth?: number;
   /** Tháng kết thúc (tính cả tháng đó), mặc định không có hạn. */
   endMonth?: number;
+  /** Chi sinh hoạt người dùng đã nhập thật theo ngày (không cộng biên an toàn 15% ở trường hợp xấu). */
+  thucTe?: boolean;
 };
+
+/** Tổng chi sinh hoạt người dùng tự nhập cho một ngày. ngay dạng "2026-12-03" (giờ máy người dùng). */
+export type ChiNgay = { ngay: string; soTien: number };
 
 /** Một khoản nợ trả theo tháng. monthlyPayment là số dương. */
 export type No = {
@@ -37,6 +42,8 @@ export type HoSo = {
   soDuDau: number;
   khoan: Khoan[];
   no: No[];
+  /** Chi tiêu thật theo ngày (chỉ có ở hồ sơ gốc đọc từ Supabase; hồ sơ để dự báo đã đổi thành khoản sinh hoạt từng tháng). */
+  chiNgay?: ChiNgay[];
 };
 
 /** Dự báo 12 tháng (trước đây 6). */
@@ -76,9 +83,15 @@ export type ThangDuBao = {
 // ---------- Dữ liệu tối thiểu và biên an toàn ----------
 
 export type PhanThieu = 'thu_nhap' | 'sinh_hoat';
-export const NHAN_PHAN_THIEU: Record<PhanThieu, string> = { thu_nhap: 'thu nhập hằng tháng', sinh_hoat: 'chi sinh hoạt hằng tháng' };
+export const NHAN_PHAN_THIEU: Record<PhanThieu, string> = {
+  thu_nhap: 'thu nhập hằng tháng',
+  sinh_hoat: 'mức chi sinh hoạt ước tính (hoặc chi tiêu của ít nhất 3 ngày)',
+};
 
-/** Phần còn thiếu để dự báo và tính sức khỏe tài chính: cần có thu nhập và chi sinh hoạt. */
+/**
+ * Phần còn thiếu để dự báo và tính sức khỏe tài chính: cần thu nhập và chi sinh hoạt. Gọi với hồ sơ ĐỂ TÍNH (ho_so_tinh):
+ * ở đó chi sinh hoạt chỉ có khi đã có mức ước tính (tự khai, hoặc trung bình từ 3 ngày đã nhập).
+ */
 export function phan_thieu(hoSo: HoSo): PhanThieu[] {
   const ra: PhanThieu[] = [];
   if (!hoSo.khoan.some((k) => k.type === 'income' && k.amount > 0)) ra.push('thu_nhap');
@@ -91,9 +104,12 @@ export const BIEN_AN_TOAN = 0.15;
 export const GHI_CHU_BIEN_AN_TOAN = 'Trường hợp xấu cộng thêm 15% vào chi sinh hoạt làm biên an toàn (giả định của đội).';
 export const GHI_CHU_THAM_KHAO = 'Thông tin tham khảo, không phải tư vấn tài chính.';
 
-/** Hồ sơ trường hợp xấu: chi sinh hoạt tăng thêm BIEN_AN_TOAN. */
+/** Hồ sơ trường hợp xấu: chi sinh hoạt ƯỚC TÍNH tăng thêm BIEN_AN_TOAN (số đã chi thật thì giữ nguyên). */
 export function ho_so_xau(hoSo: HoSo): HoSo {
-  return { ...hoSo, khoan: hoSo.khoan.map((k) => (k.type === 'living' ? { ...k, amount: k.amount * (1 + BIEN_AN_TOAN) } : k)) };
+  return {
+    ...hoSo,
+    khoan: hoSo.khoan.map((k) => (k.type === 'living' && !k.thucTe ? { ...k, amount: k.amount * (1 + BIEN_AN_TOAN) } : k)),
+  };
 }
 
 export function du_bao(hoSo: HoSo, soThang = SO_THANG_DU_BAO): ThangDuBao[] {

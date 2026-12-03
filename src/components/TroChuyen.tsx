@@ -2,13 +2,16 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type TinNhan, type TraLoiChat, chat, dong_y, xac_nhan_khoan } from '../api';
+import { ngay_ngan, ngay_iso, tong_sau_khi_luu } from '../chi_ngay';
+import type { ThayDoi } from '../thay_doi';
 import { formatCacSoDu, formatSoTien, formatVND } from '../format';
 import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo } from '../tinh_toan';
-import { type KhoanCho, NHAN_LOAI } from '../tro_ly';
+import { type ChiNgayCho, type KhoanCho, NHAN_LOAI } from '../tro_ly';
 
 const RED = '#c0392b';
 const GOI_Y = [
+  'Hôm nay mình tiêu 120k',
   'Mình trả sau điện thoại 1tr5 mỗi tháng, còn 4 tháng',
   'Mua laptop 6tr, trả góp 3 tháng, lãi 3%/tháng được không?',
   'Tháng 3 mình còn bao nhiêu tiền?',
@@ -22,7 +25,16 @@ type Dong =
 /** AI đôi khi vẫn dùng markdown; màn hình hiện chữ thường nên bỏ dấu ** và #. */
 const bo_markdown = (s: string) => s.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
 
-export function TroChuyen({ hoSo, onDaLuu }: { hoSo: HoSo; onDaLuu: () => void }) {
+type Props = {
+  /** Hồ sơ để tính (gửi cho trợ lý). */
+  hoSo: HoSo;
+  /** Hồ sơ gốc: chi tiêu theo ngày đã nhập, để thẻ xác nhận cho biết tổng sau khi lưu. */
+  hoSoGoc: HoSo;
+  onDaLuu: () => void;
+  onThayDoi: (td: ThayDoi) => Promise<void>;
+};
+
+export function TroChuyen({ hoSo, hoSoGoc, onDaLuu, onThayDoi }: Props) {
   const [dong, setDong] = useState<Dong[]>([]);
   const [lichSu, setLichSu] = useState<TinNhan[]>([]);
   const [chu, setChu] = useState('');
@@ -84,6 +96,7 @@ export function TroChuyen({ hoSo, onDaLuu }: { hoSo: HoSo; onDaLuu: () => void }
               <Text style={[styles.bubble, styles.ai]}>{d.text}</Text>
               {d.kq?.simulation && <TheMoPhong sim={d.kq.simulation} soDuDau={hoSo.soDuDau} />}
               {d.kq && d.kq.pendingItems.length > 0 && <TheXacNhanKhoan items={d.kq.pendingItems} onDaLuu={onDaLuu} />}
+              {d.kq && (d.kq.pendingDays ?? []).length > 0 && <TheChiNgay cac={d.kq.pendingDays} hoSoGoc={hoSoGoc} onThayDoi={onThayDoi} />}
               {d.kq?.proposedAction && <TheDeXuat hd={d.kq.proposedAction} />}
             </View>
           ),
@@ -133,6 +146,79 @@ function TheMoPhong({ sim, soDuDau }: { sim: NonNullable<TraLoiChat['simulation'
 }
 
 const docSo = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0;
+
+/**
+ * Thẻ xác nhận chi tiêu theo ngày: hiện ngày, số tiền, số đã nhập của ngày đó và tổng sau khi lưu.
+ * Người dùng sửa số được; bấm Xác nhận mới lưu (dự báo và thẻ "Hôm nay" tính lại ngay).
+ */
+function TheChiNgay({ cac: banDau, hoSoGoc, onThayDoi }: { cac: ChiNgayCho[]; hoSoGoc: HoSo; onThayDoi: Props['onThayDoi'] }) {
+  const [cac, setCac] = useState(banDau);
+  const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong' | 'bo'>('cho');
+  const [loi, setLoi] = useState<string | null>(null);
+  const homNay = ngay_iso(new Date());
+  const hopLe = cac.every((c) => c.soTien > 0);
+
+  if (trangThai === 'bo') return <Text style={[styles.muted, styles.mb12]}>Đã bỏ, không lưu.</Text>;
+  if (trangThai === 'xong') return <Text style={[styles.daLuu, styles.mb12]}>✅ Đã lưu chi tiêu. Tổng quan đã tính lại.</Text>;
+
+  const luu = async () => {
+    setTrangThai('dang');
+    setLoi(null);
+    try {
+      // Lưu lần lượt; mỗi lần đọc lại tổng của ngày từ hồ sơ mới nhất nên hai thẻ cùng ngày cộng đúng.
+      let goc = hoSoGoc;
+      for (const c of cac) {
+        const { sau } = tong_sau_khi_luu(goc, c);
+        await onThayDoi({ loai: 'chi_ngay', ngay: c.ngay, soTien: sau });
+        goc = { ...goc, chiNgay: [...(goc.chiNgay ?? []).filter((x) => x.ngay !== c.ngay), { ngay: c.ngay, soTien: sau }] };
+      }
+      setTrangThai('xong');
+    } catch (e) {
+      setLoi((e as Error).message);
+      setTrangThai('cho');
+    }
+  };
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.sectionTitle}>Ghi chi tiêu theo ngày (số thật)</Text>
+      {cac.map((c, i) => {
+        const { truoc, sau } = tong_sau_khi_luu(hoSoGoc, c);
+        return (
+          <View key={i} style={styles.khoan}>
+            <Text style={styles.td}>
+              {c.ngay === homNay ? 'Hôm nay' : 'Ngày'} {ngay_ngan(c.ngay)}
+              {c.ghiChu ? ` · ${c.ghiChu}` : ''}
+            </Text>
+            <Text style={styles.nhan}>{c.cach === 'cong_them' ? 'Cộng thêm (đ)' : 'Tổng cả ngày (đ)'}</Text>
+            <TextInput
+              style={styles.input}
+              inputMode="numeric"
+              value={c.soTien ? formatSoTien(c.soTien) : ''}
+              onChangeText={(t) => setCac((xs) => xs.map((x, j) => (j === i ? { ...x, soTien: docSo(t) } : x)))}
+            />
+            <Text style={styles.muted}>
+              {truoc === null ? 'Ngày này chưa nhập.' : `Ngày này đã nhập ${formatVND(truoc)}.`} Sau khi lưu: {formatVND(sau)}.
+            </Text>
+          </View>
+        );
+      })}
+      {loi && <Text style={styles.loiText}>{loi}</Text>}
+      <View style={styles.row}>
+        <Pressable style={[styles.btn, styles.btnPhu]} onPress={() => setTrangThai('bo')}>
+          <Text style={styles.btnPhuText}>Bỏ</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.btn, styles.btnChinh, styles.flex1, (!hopLe || trangThai === 'dang') && styles.disabled]}
+          disabled={!hopLe || trangThai === 'dang'}
+          onPress={luu}
+        >
+          {trangThai === 'dang' ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnChinhText}>Xác nhận lưu</Text>}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
 
 /** Thẻ xác nhận: người dùng sửa số rồi bấm Xác nhận thì mới lưu. */
 function TheXacNhanKhoan({ items: ban_dau, onDaLuu }: { items: KhoanCho[]; onDaLuu: () => void }) {

@@ -1,7 +1,9 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { TheChiSinhHoat, TheHomNay } from './ChiTieuNgay';
 import { TheSucKhoe } from './TheSucKhoe';
+import type { KetQuaTinh } from '../chi_ngay';
 import { formatSo, formatSoDu, formatSoTien, formatVND } from '../format';
 import { doc_so_tien } from '../nhap_nhanh';
 import { GHI_CHU_CHI_SO } from '../suc_khoe';
@@ -27,7 +29,12 @@ const RED = '#c0392b';
 const MUC_THEO_THU_TU: MucTamTrang[] = ['comfortable', 'ok', 'tight', 'alert'];
 
 type Props = {
+  /** Hồ sơ để tính (chi sinh hoạt dựng từ chi tiêu theo ngày + mức ước tính). */
   hoSo: HoSo;
+  /** Hồ sơ gốc: khoản có id để sửa / xóa, chi tiêu theo ngày. */
+  hoSoGoc: HoSo;
+  tinh: KetQuaTinh;
+  coBangChiNgay: boolean;
   ten: string;
   onNhapNhanh: (thieu: PhanThieu[]) => void;
   /** Áp dụng một thay đổi: màn hình tính lại ngay, rồi lưu lên Supabase. Lỗi thì ném ra để hiện cho người dùng. */
@@ -35,16 +42,22 @@ type Props = {
   children?: ReactNode;
 };
 
-export function TongQuan({ hoSo, ten, onNhapNhanh, onThayDoi, children }: Props) {
+export function TongQuan({ hoSo, hoSoGoc, tinh, coBangChiNgay, ten, onNhapNhanh, onThayDoi, children }: Props) {
   const thieu = phan_thieu(hoSo);
   const homNay = new Date();
+  const homNayCard = <TheHomNay hoSoGoc={hoSoGoc} coBang={coBangChiNgay} onThayDoi={onThayDoi} />;
+  const chiSinhHoat = (
+    <TheChiSinhHoat hoSoGoc={hoSoGoc} tinh={tinh} coBang={coBangChiNgay} onThayDoi={onThayDoi} onKhaiUocTinh={() => onNhapNhanh(['sinh_hoat'])} />
+  );
 
-  // Thiếu thu nhập hoặc chi sinh hoạt: không dự báo, không tính sức khỏe (tránh chia cho 0 và số âm vô nghĩa).
+  // Thiếu thu nhập, hoặc chưa có mức chi sinh hoạt ước tính (không tự khai, chưa đủ 3 ngày đã nhập): "Cần thêm dữ liệu",
+  // không dự báo, không tính sức khỏe (tránh chia cho 0 và số âm vô nghĩa). Vẫn nhập chi tiêu theo ngày được.
   if (thieu.length) {
     return (
       <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
+        {homNayCard}
         <View style={[styles.card, styles.canThem]}>
-          <Text style={styles.sectionTitle}>Cần thêm thông tin</Text>
+          <Text style={styles.sectionTitle}>Cần thêm dữ liệu</Text>
           <Text style={styles.trongText}>
             Để dự báo 12 tháng và tính sức khỏe tài chính, app cần {thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')} của bạn.
           </Text>
@@ -52,12 +65,13 @@ export function TongQuan({ hoSo, ten, onNhapNhanh, onThayDoi, children }: Props)
             <Text style={styles.nutChinhText}>Nhập nhanh {thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}</Text>
           </Pressable>
           <Text style={styles.muted}>
-            Hoặc kể ở tab Trò chuyện, ví dụ “lương 9tr mỗi tháng”, “ăn uống đi lại tầm 4tr”. Soi ưu đãi vẫn dùng được: lãi năm thật và dấu
+            Hoặc kể ở tab Trò chuyện, ví dụ “lương 9tr mỗi tháng”, “hôm nay tiêu 120k”. Soi ưu đãi vẫn dùng được: lãi năm thật và dấu
             hiệu lừa đảo không cần dòng tiền.
           </Text>
         </View>
-        <SoDuDauKy hoSo={hoSo} onThayDoi={onThayDoi} />
-        {(hoSo.khoan.length > 0 || hoSo.no.length > 0) && <DanhSachKhoan hoSo={hoSo} homNay={homNay} onThayDoi={onThayDoi} />}
+        {chiSinhHoat}
+        <SoDuDauKy hoSo={hoSoGoc} onThayDoi={onThayDoi} />
+        {(hoSoGoc.khoan.length > 0 || hoSoGoc.no.length > 0) && <DanhSachKhoan hoSo={hoSoGoc} homNay={homNay} onThayDoi={onThayDoi} />}
         {children}
       </ScrollView>
     );
@@ -69,11 +83,12 @@ export function TongQuan({ hoSo, ten, onNhapNhanh, onThayDoi, children }: Props)
 
   return (
     <ScrollView style={styles.flex1} contentContainerStyle={styles.page}>
+      {homNayCard}
       <Text style={styles.subtitle}>
         Tổng quan 12 tháng tới ({khoang_thang(1, duBao.length, homNay)}) của {ten}
       </Text>
 
-      <SoDuDauKy hoSo={hoSo} onThayDoi={onThayDoi} />
+      <SoDuDauKy hoSo={hoSoGoc} onThayDoi={onThayDoi} />
 
       <TheSucKhoe hoSo={hoSo} />
 
@@ -93,7 +108,12 @@ export function TongQuan({ hoSo, ten, onNhapNhanh, onThayDoi, children }: Props)
           const truocXau = i === 0 ? hoSo.soDuDau : duBaoXau[i - 1].balance;
           return (
             <View key={t.month} style={[styles.tr, i < duBao.length - 1 && styles.rowLine]}>
-              <Text style={[styles.tdSmall, styles.colThang, styles.bold]}>{thang_that(t.month, homNay)}</Text>
+              <View style={styles.colThang}>
+                <Text style={[styles.tdSmall, styles.bold]}>{thang_that(t.month, homNay)}</Text>
+                <Text style={[styles.nguon, i === 0 && (tinh.thangNay?.thucTe ?? 0) > 0 ? styles.nguonThat : styles.nguonUoc]}>
+                  {i === 0 && (tinh.thangNay?.thucTe ?? 0) > 0 ? 'thật + ước tính' : 'ước tính'}
+                </Text>
+              </View>
               <View style={styles.colTien}>
                 <Text style={[styles.tdSmall, styles.num, t.balance < 0 && styles.neg]}>{formatSoDu(t.balance, truoc)}</Text>
                 <Text style={[styles.muted, styles.num, xau < 0 && styles.neg]}>xấu: {formatSoDu(xau, truocXau)}</Text>
@@ -113,12 +133,14 @@ export function TongQuan({ hoSo, ten, onNhapNhanh, onThayDoi, children }: Props)
           );
         })}
         <Text style={styles.muted}>
-          {GHI_CHU_BIEN_AN_TOAN} Số dư âm ghi “Thiếu X (cộng dồn Y)”: X là phần thiếu thêm trong tháng, Y là tổng thiếu tới cuối tháng.{' '}
+          {GHI_CHU_BIEN_AN_TOAN} Chi sinh hoạt: “thật” là các ngày bạn đã nhập, “ước tính” là ngày quên nhập và các ngày tới. Số dư âm ghi “Thiếu X (cộng dồn Y)”: X là phần thiếu thêm trong tháng, Y là tổng thiếu tới cuối tháng.{' '}
           {GHI_CHU_DU_BAO_XA}
         </Text>
       </View>
 
-      <DanhSachKhoan hoSo={hoSo} homNay={homNay} onThayDoi={onThayDoi} />
+      {chiSinhHoat}
+
+      <DanhSachKhoan hoSo={hoSoGoc} homNay={homNay} onThayDoi={onThayDoi} />
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Cách đọc sức khỏe tài chính</Text>
@@ -259,7 +281,7 @@ function NutXoa({ onXoa }: { onXoa: () => Promise<void> }) {
   );
 }
 
-const NHAN_LOAI_KHOAN: Record<string, string> = { income: 'Thu nhập', fixed: 'Chi cố định', living: 'Chi sinh hoạt', one_off: 'Chi một lần' };
+const NHAN_LOAI_KHOAN: Record<string, string> = { income: 'Thu nhập', fixed: 'Chi cố định', living: 'Mức chi sinh hoạt ước tính (bạn tự khai)', one_off: 'Chi một lần' };
 
 /** Danh sách khoản: sửa số tiền hoặc xóa từng khoản (có id); dự báo và sức khỏe tài chính tính lại ngay. */
 function DanhSachKhoan({ hoSo, homNay, onThayDoi }: { hoSo: HoSo; homNay: Date; onThayDoi: Props['onThayDoi'] }) {
@@ -412,7 +434,10 @@ const styles = StyleSheet.create({
   num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   bold: { fontWeight: '600' },
   neg: { color: RED },
-  colThang: { width: 62 },
+  colThang: { width: 70 },
+  nguon: { fontSize: 10, marginTop: 2, alignSelf: 'flex-start', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' },
+  nguonThat: { backgroundColor: '#dcfce7', color: '#166534' },
+  nguonUoc: { backgroundColor: '#f3f4f6', color: '#6b7280', fontStyle: 'italic' },
   colTien: { flex: 1, textAlign: 'right' },
   colMood: { width: 92, paddingLeft: 6 },
   muted: { color: '#6b7280', fontSize: 12, marginTop: 2 },

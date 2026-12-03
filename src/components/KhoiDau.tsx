@@ -169,8 +169,8 @@ function BuocSinhHoat({ onXong }: { onXong: (v: number, khoang: string | null) =
   }
   return (
     <BuocSoTien
-      tieuDe={dangSua ? 'Sửa chi sinh hoạt mỗi tháng' : 'Mỗi tháng bạn tiêu cho sinh hoạt khoảng bao nhiêu?'}
-      giaiThich="Ăn uống, đi lại, mua sắm hằng ngày. Không gồm tiền nhà và trả nợ."
+      tieuDe={dangSua ? 'Sửa mức chi sinh hoạt ước tính' : 'Mức chi sinh hoạt ước tính mỗi tháng (không bắt buộc)'}
+      giaiThich="Ăn uống, đi lại, mua sắm hằng ngày; không gồm tiền nhà và trả nợ. Không muốn ước tính thì bấm Bỏ qua: nhập chi tiêu từng ngày ở Tổng quan, đủ 3 ngày app tự lấy trung bình."
       chon={dangSua ? [] : KHOANG_SINH_HOAT.map((k) => ({ nhan: k.nhan, giaTri: k.giua }))}
       goSan={dangSua && khoang ? String(khoang.giua) : ''}
       onChon={(v) => {

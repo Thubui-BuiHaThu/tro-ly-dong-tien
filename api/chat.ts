@@ -1,13 +1,14 @@
 // POST /api/chat
-//   { message: string, history?: [{ role: "user" | "model", text: string }], hoSo: HoSo }
-//   → { reply, history, pendingItems, proposedAction, simulation }
+//   { message: string, history?: [{ role: "user" | "model", text: string }], hoSo: HoSo, homNay?: "2026-12-03" }
+//   → { reply, history, pendingItems, pendingDays, proposedAction, simulation }
+// homNay là ngày trên máy người dùng (để "hôm nay tiêu 120k" ghi đúng ngày dù server chạy giờ UTC).
 // Gemini chọn công cụ; code trong src/ tính mọi con số. luu_khoan / tao_ke_hoach / tao_nhac_no chỉ trả đề xuất:
 // app hiện thẻ, người dùng bấm xác nhận thì mới gọi api/confirm hoặc api/actions-approve để lưu.
 import { LoiAI, loi_tieng_viet, phan_hoi_loi } from '../src/loi_gemini';
 import { doi_T_sang_thang } from '../src/thang';
 import { bo_cau_the_ao, can_ca_hai_cong_cu, loc_khoan_moi, mo_dau_nhan, noi_co_the, sua_cau_da_luu } from '../src/kiem_chat';
 import { NHAN_PHAN_THIEU, phan_thieu } from '../src/tinh_toan';
-import { CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly';
+import { type ChiNgayCho, CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly';
 
 const MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -27,6 +28,9 @@ const SYSTEM = `Bạn là trợ lý tài chính của app MeMe FinGuard cho ngư
    KHÔNG BAO GIỜ nói "đã lưu", "đã ghi", "đã ghi nhận", "đã thêm", "lưu rồi": bạn không lưu được gì, chỉ người dùng bấm Xác nhận mới lưu.
    Mỗi khoản chỉ gọi luu_khoan MỘT lần trong một tin nhắn; đã có thẻ thì không gọi lại.
 5. Không khuyên mua mã cổ phiếu, coin, chứng chỉ quỹ hay mã đầu tư cụ thể nào; lịch sự từ chối và gợi ý việc app làm được.
+4c. Người dùng kể số tiền ĐÃ TIÊU trong một ngày ("hôm nay tiêu 120k", "hôm qua đi chợ hết 200k") thì gọi luu_chi_ngay (không dùng luu_khoan).
+   luu_khoan loai living chỉ dùng khi người dùng khai MỨC CHI SINH HOẠT ƯỚC TÍNH mỗi tháng ("mỗi tháng mình tiêu tầm 4tr"); mức này không bắt buộc.
+   Không tự đặt hay đoán mức chi sinh hoạt cho người dùng.
 4b. Người dùng KỂ một khoản đã có ("mua điện thoại trả góp 1tr2 mỗi tháng, còn 10 kỳ", "lương 9tr", "tiền trọ 3tr") là để ghi lại:
    gọi luu_khoan, KHÔNG gọi mo_phong_mua. Chỉ mô phỏng khi người dùng hỏi có nên mua / mua được không.
 6. Hỏi "mua X được không" thì gọi mo_phong_mua. Nếu câu hỏi có nhắc lãi, phí hoặc "0%" thì gọi CẢ soi_uu_dai (lãi thật, dấu hiệu lừa đảo)
@@ -80,6 +84,19 @@ const chu_cua = (steps: Buoc[]) =>
 
 type LichSu = { role: 'user' | 'model'; text: string };
 
+/** Ngày người dùng gửi lên ("2026-12-03"), chỉ nhận nếu lệch ngày giờ UTC của server không quá 1 ngày; không thì dùng giờ Việt Nam. */
+function ngay_cua_nguoi_dung(raw: unknown): Date {
+  const bayGio = Date.now();
+  const m = typeof raw === 'string' ? raw.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (m) {
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+    const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+    if (d.getDate() === Number(m[3]) && Math.abs(utc - bayGio) <= 36 * 3_600_000) return d;
+  }
+  const vn = new Date(bayGio + 7 * 3_600_000);
+  return new Date(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 12);
+}
+
 function doc_lich_su(raw: unknown): LichSu[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -113,13 +130,17 @@ export async function POST(request: Request): Promise<Response> {
 
   // Cho AI biết hồ sơ đang thiếu gì để hỏi đúng phần đó.
   const thieu = phan_thieu(hoSo);
+  const homNay = ngay_cua_nguoi_dung(body.homNay);
+  const homNayChu = `${homNay.getDate()}/${homNay.getMonth() + 1}/${homNay.getFullYear()}`;
+  const coBan = `${SYSTEM}
+Hôm nay là ${homNayChu}.`;
   const system = thieu.length
-    ? `${SYSTEM}
+    ? `${coBan}
 HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. Người dùng hỏi về dòng tiền, sức khỏe tài chính hay có nên mua thì hỏi đúng phần này trước (gợi ý họ có thể dùng nút nhập nhanh ở Tổng quan).`
-    : SYSTEM;
+    : coBan;
   const lichSu = doc_lich_su(body.history);
   const input: Buoc[] = [...lichSu.map(buoc_tu_lich_su), { type: 'user_input', content: [{ type: 'text', text: message }] }];
-  const homNay = new Date();
+  let pendingDays: ChiNgayCho[] = [];
   let pendingItems: KetQuaCongCu['pendingItems'] = undefined;
   let proposedAction: KetQuaCongCu['proposedAction'] = undefined;
   let simulation: KetQuaCongCu['simulation'] = undefined;
@@ -149,7 +170,7 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
         }
         let reply = chu_cua(steps) || 'Mình chưa hiểu ý bạn, bạn nói rõ hơn được không?';
         // AI nói "kiểm tra thẻ / bấm Xác nhận" mà chưa có thẻ nào (quên gọi luu_khoan): nhắc một lần.
-        const coThe = (pendingItems ?? []).length > 0 || Boolean(proposedAction);
+        const coThe = (pendingItems ?? []).length > 0 || pendingDays.length > 0 || Boolean(proposedAction);
         if (!coThe && noi_co_the(reply) && !daNhacThe) {
           daNhacThe = true;
           input.push(...steps, {
@@ -161,13 +182,14 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
         if (!coThe && noi_co_the(reply)) reply = bo_cau_the_ao(reply);
         if (status && status !== 'completed') console.error('Gemini status', status);
         // Hậu kiểm bằng code: không nói "đã lưu"; có kết luận thì mở đầu bằng nhãn kết luận.
-        reply = sua_cau_da_luu(reply, (pendingItems ?? []).length > 0);
+        reply = sua_cau_da_luu(reply, (pendingItems ?? []).length > 0 || pendingDays.length > 0);
         reply = doi_T_sang_thang(reply, homNay);
         if (simulation?.verdict) reply = mo_dau_nhan(reply, simulation.verdict);
         return Response.json({
           reply,
           history: [...lichSu, { role: 'user', text: message }, { role: 'model', text: reply }].slice(-MAX_LICH_SU),
           pendingItems: pendingItems ?? [],
+          pendingDays,
           proposedAction: proposedAction ?? null,
           simulation: simulation ?? null,
           tools: congCuDaGoi,
@@ -194,6 +216,14 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
                 ? { ...result, items: them, note: `${trung} khoản trùng với thẻ đã có nên bỏ qua. Chưa lưu: người dùng bấm Xác nhận để lưu.` }
                 : { status: 'da_co_the', note: 'Khoản này đã có thẻ chờ xác nhận, không gọi luu_khoan lại. Chưa lưu: người dùng bấm Xác nhận để lưu.' };
             }
+          }
+          if (kq.pendingDays) {
+            // Cùng ngày, cùng số tiền, cùng cách: chỉ một thẻ trong một tin nhắn.
+            const khoa = (c: ChiNgayCho) => `${c.ngay}|${c.soTien}|${c.cach}`;
+            const daCo = new Set(pendingDays.map(khoa));
+            const them = kq.pendingDays.filter((c) => !daCo.has(khoa(c)));
+            pendingDays = [...pendingDays, ...them];
+            if (!them.length) result = { status: 'da_co_the', note: 'Ngày này đã có thẻ chờ xác nhận, không gọi lại. Chưa lưu.' };
           }
           if (kq.proposedAction) proposedAction = kq.proposedAction;
           // Có cả soi_uu_dai và mo_phong_mua: thẻ mô phỏng theo soi_uu_dai (tính cả phí của ưu đãi).

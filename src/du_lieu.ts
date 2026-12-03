@@ -86,6 +86,17 @@ export async function luu_thay_doi(td: ThayDoi): Promise<void> {
     }
     case 'so_du':
       return luu_so_du(td.soDuDau);
+    case 'chi_ngay': {
+      const { error } =
+        td.soTien === null
+          ? await supabase.from('daily_spending').delete().eq('day', td.ngay)
+          : await supabase.from('daily_spending').upsert({ day: td.ngay, amount: td.soTien, updated_at: new Date().toISOString() }, { onConflict: 'user_id,day' });
+      if (error) {
+        console.error('daily_spending', error.code, error.message);
+        throw new Error(bang_chua_tao(error) ? 'Server chưa có bảng chi tiêu theo ngày. Báo đội phát triển chạy migration nhé.' : 'Chưa lưu được chi tiêu. Bạn thử lại nhé.');
+      }
+      return;
+    }
   }
 }
 
@@ -123,28 +134,37 @@ export async function luu_khoi_dau(k: KhoiDau): Promise<void> {
   }
 }
 
-export async function doc_ho_so(): Promise<{ hoSo: HoSo; soKhoan: number }> {
-  const [cf, db] = await Promise.all([
+/** Bảng daily_spending chưa được tạo trên Supabase (chưa chạy migration). */
+const bang_chua_tao = (e: { code?: string } | null) => e?.code === '42P01' || e?.code === 'PGRST205';
+
+export async function doc_ho_so(): Promise<{ hoSo: HoSo; soKhoan: number; coBangChiNgay: boolean }> {
+  const [cf, db, cn] = await Promise.all([
     supabase.from('cashflows').select('id,type,name,amount,start_month,end_month').order('id'),
     supabase.from('debts').select('id,name,monthly_payment,months_left,due_day').order('id'),
+    // Đủ cho trung bình 60 ngày và danh sách 14 ngày gần nhất.
+    supabase.from('daily_spending').select('day,amount').order('day', { ascending: false }).limit(120),
   ]);
   const { soDuDau } = await doc_so_du();
   if (cf.error || db.error) throw new Error('Không đọc được dữ liệu. Bạn tải lại trang nhé.');
+  // Thiếu bảng chi tiêu theo ngày thì vẫn chạy với dữ liệu còn lại.
+  if (cn.error && !bang_chua_tao(cn.error)) throw new Error('Không đọc được chi tiêu theo ngày. Bạn tải lại trang nhé.');
+  const hoSo = ho_so_tu_db(HO_SO_TRONG, cf.data ?? [], db.data ?? [], soDuDau);
   return {
-    hoSo: ho_so_tu_db(HO_SO_TRONG, cf.data ?? [], db.data ?? [], soDuDau),
+    hoSo: { ...hoSo, chiNgay: (cn.data ?? []).map((r) => ({ ngay: String(r.day), soTien: Number(r.amount) })).reverse() },
     soKhoan: (cf.data?.length ?? 0) + (db.data?.length ?? 0),
+    coBangChiNgay: !cn.error,
   };
 }
 
 async function xoa_het(): Promise<void> {
   // reminders trước plans. Lọc theo id chỉ vì supabase-js bắt buộc có điều kiện; RLS vẫn giới hạn đúng người dùng.
-  for (const bang of ['reminders', 'plans', 'cashflows', 'debts']) {
+  for (const bang of ['reminders', 'plans', 'cashflows', 'debts', 'daily_spending']) {
     const { error } = await supabase.from(bang).delete().gte('id', 0);
-    if (error) throw new Error('Chưa xóa được. Bạn thử lại nhé.');
+    if (error && !(bang === 'daily_spending' && bang_chua_tao(error))) throw new Error('Chưa xóa được. Bạn thử lại nhé.');
   }
 }
 
-/** Nút "Reset": chỉ xóa dữ liệu của người dùng (khoản, kế hoạch, lời nhắc); không nạp dữ liệu mẫu nào. */
+/** Nút "Reset": chỉ xóa dữ liệu của người dùng (khoản, chi tiêu theo ngày, kế hoạch, lời nhắc); không nạp dữ liệu mẫu nào. */
 export async function reset_du_lieu(): Promise<void> {
   await xoa_het();
   // Số dư đầu kỳ cũng là dữ liệu của người dùng: xóa về "chưa nhập".

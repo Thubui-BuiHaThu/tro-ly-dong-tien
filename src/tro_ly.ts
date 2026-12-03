@@ -3,7 +3,9 @@
 // Công cụ "cần duyệt" (luu_khoan, tao_ke_hoach, tao_nhac_no) KHÔNG lưu gì: chỉ trả đề xuất để app hiện thẻ.
 import { formatCacSoDu, formatSoDu } from './format';
 import { GHI_CHU_CHI_PHI_VAY, hai_nhan } from './ops';
+import { ngay_iso, ngay_truoc } from './chi_ngay';
 import { thang_that } from './thang';
+import { CHI_NGAY_TOI_DA } from './thay_doi';
 import {
   type HanhDong,
   type UuDai,
@@ -58,6 +60,32 @@ export const NHAN_LOAI: Record<LoaiKhoanCho, string> = {
 };
 
 export class LoiCongCu extends Error {}
+
+/** Chi tiêu một ngày chờ người dùng xác nhận (chat "hôm nay tiêu 120k"). */
+export type ChiNgayCho = {
+  ngay: string;
+  soTien: number;
+  /** cong_them: cộng vào số đã nhập của ngày đó; dat_lai: thay tổng của ngày đó bằng số này. */
+  cach: 'cong_them' | 'dat_lai';
+  ghiChu?: string;
+};
+
+/** Ngày từ "d/m" hoặc "d/m/yyyy" trong khoảng 60 ngày tới hôm nay; năm mặc định là năm của hôm nay (tương lai thì lùi một năm). */
+export function doc_ngay_chat(chu: string, homNay: Date): string | null {
+  const m = chu.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+  if (!m) return null;
+  const [d, t] = [Number(m[1]), Number(m[2])];
+  let nam = m[3] ? Number(m[3]) : homNay.getFullYear();
+  let ngay = new Date(nam, t - 1, d);
+  if (ngay.getDate() !== d || ngay.getMonth() !== t - 1) return null;
+  const homNay0 = new Date(homNay.getFullYear(), homNay.getMonth(), homNay.getDate());
+  if (!m[3] && ngay > homNay0) {
+    nam -= 1;
+    ngay = new Date(nam, t - 1, d);
+  }
+  const cach = (homNay0.getTime() - ngay.getTime()) / 86_400_000;
+  return cach >= 0 && cach < 60 ? ngay_iso(ngay) : null;
+}
 
 const soDuong = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x > 0;
 const soNguyen = (x: unknown, min: number, max: number) => Number.isInteger(x) && (x as number) >= min && (x as number) <= max;
@@ -174,7 +202,15 @@ export function kiem_tra_ho_so(raw: unknown): HoSo {
   }
   return {
     soDuDau: h.soDuDau,
-    khoan: (khoan as Khoan[]).map((k) => ({ type: k.type, name: String(k.name).slice(0, 80), amount: k.amount, startMonth: k.startMonth ?? undefined, endMonth: k.endMonth ?? undefined })),
+    khoan: (khoan as Khoan[]).map((k) => ({
+      type: k.type,
+      name: String(k.name).slice(0, 80),
+      amount: k.amount,
+      startMonth: k.startMonth ?? undefined,
+      endMonth: k.endMonth ?? undefined,
+      // Chi sinh hoạt đã nhập thật: trường hợp xấu không cộng 15%.
+      ...(k.thucTe === true ? { thucTe: true } : {}),
+    })),
     no: (no as No[]).map((n) => ({ name: String(n.name).slice(0, 80), monthlyPayment: n.monthlyPayment, monthsLeft: n.monthsLeft, startMonth: n.startMonth ?? undefined, dueDay: n.dueDay ?? undefined })),
   };
 }
@@ -276,6 +312,25 @@ export const CONG_CU = [
   },
   {
     type: 'function',
+    name: 'luu_chi_ngay',
+    description:
+      'Đề xuất ghi số tiền người dùng ĐÃ TIÊU cho sinh hoạt trong MỘT NGÀY ("hôm nay tiêu 120k", "hôm qua ăn uống hết 200k"). ' +
+      'KHÔNG lưu ngay: app hiện thẻ, người dùng bấm Xác nhận mới lưu. Không dùng luu_khoan cho chi tiêu theo ngày. ' +
+      'Không có ngày cụ thể thì là hôm nay (ngay_truoc = 0). Người dùng nói sửa / "tổng cả ngày là" thì cach = dat_lai; còn lại cong_them.',
+    parameters: {
+      type: 'object',
+      properties: {
+        so_tien: { ...SO, description: 'Số tiền đã tiêu, đồng, số dương' },
+        ngay_truoc: { ...SO_NGUYEN, description: '0 = hôm nay, 1 = hôm qua, 2 = hôm kia (tối đa 59)' },
+        ngay: { type: 'string', description: 'Ngày cụ thể dạng "d/m" nếu người dùng nói rõ ngày (ví dụ "1/12"); có thì bỏ ngay_truoc' },
+        cach: { type: 'string', enum: ['cong_them', 'dat_lai'] },
+        ghi_chu: { type: 'string', description: 'Tiêu vào việc gì, nếu người dùng nói' },
+      },
+      required: ['so_tien'],
+    },
+  },
+  {
+    type: 'function',
     name: 'tao_ke_hoach',
     description: 'Đề xuất kế hoạch để dành để mua một món bằng tiền mặt vào tháng sớm nhất an toàn. Người dùng bấm Đồng ý mới tạo.',
     parameters: {
@@ -302,6 +357,7 @@ export type KetQuaCongCu = {
   /** Kết quả gửi lại cho AI (chỉ các con số code tính). */
   result: Record<string, unknown>;
   pendingItems?: KhoanCho[];
+  pendingDays?: ChiNgayCho[];
   proposedAction?: HanhDong & { tieuDe: string };
   simulation?: { verdict: string; balances: number[]; balancesXau: number[]; moods: string[] };
 };
@@ -481,6 +537,34 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: { status: 'cho_nguoi_dung_xac_nhan', note: 'Chưa lưu. App đã hiện thẻ để người dùng kiểm tra và bấm xác nhận.', items },
         pendingItems: items,
+      };
+    }
+
+    case 'luu_chi_ngay': {
+      if (!soDuong(a.so_tien)) throw new LoiCongCu('Thiếu số tiền đã tiêu: hãy hỏi người dùng.');
+      const soTien = Math.round(a.so_tien as number);
+      if (soTien > CHI_NGAY_TOI_DA) throw new LoiCongCu('Số tiền quá lớn cho một ngày: hãy hỏi lại người dùng.');
+      let ngay: string | null;
+      if (typeof a.ngay === 'string' && a.ngay.trim()) {
+        ngay = doc_ngay_chat(a.ngay, homNay);
+        if (!ngay) throw new LoiCongCu('Ngày không hợp lệ hoặc quá 60 ngày trước hay ở tương lai: hãy hỏi lại người dùng ngày nào.');
+      } else {
+        const truoc = a.ngay_truoc ?? 0;
+        if (!soNguyen(truoc, 0, 59)) throw new LoiCongCu('ngay_truoc phải từ 0 (hôm nay) đến 59.');
+        ngay = ngay_truoc(homNay, truoc as number);
+      }
+      const cach = a.cach === 'dat_lai' ? 'dat_lai' : 'cong_them';
+      const ghiChu = typeof a.ghi_chu === 'string' && a.ghi_chu.trim() ? a.ghi_chu.trim().slice(0, 60) : undefined;
+      const [y, m, d] = ngay.split('-').map(Number);
+      return {
+        result: {
+          status: 'cho_nguoi_dung_xac_nhan',
+          note: 'Chưa lưu. App đã hiện thẻ để người dùng kiểm tra và bấm Xác nhận.',
+          day: `${d}/${m}/${y}`,
+          amount: `${soTien.toLocaleString('vi-VN').replace(/,/g, '.')}đ`,
+          mode: cach === 'dat_lai' ? 'đặt lại tổng của ngày' : 'cộng thêm vào ngày',
+        },
+        pendingDays: [{ ngay, soTien, cach, ...(ghiChu ? { ghiChu } : {}) }],
       };
     }
 

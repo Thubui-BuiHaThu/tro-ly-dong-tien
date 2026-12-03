@@ -1,7 +1,8 @@
 // Gọi các hàm server trong api/. Trên web dùng cùng tên miền; có thể đặt EXPO_PUBLIC_API_URL khi chạy thử nơi khác.
 import type { DauHieu, HanhDong, UuDai } from './soi_uu_dai';
 import type { HoSo } from './tinh_toan';
-import type { KhoanCho } from './tro_ly';
+import { ngay_iso } from './chi_ngay';
+import type { ChiNgayCho, KhoanCho } from './tro_ly';
 import type { BanTin, BaoCaoMoi, TongHop } from './ops';
 import { lay_token } from './supabase';
 
@@ -57,12 +58,14 @@ export type TraLoiChat = {
   reply: string;
   history: TinNhan[];
   pendingItems: KhoanCho[];
+  pendingDays: ChiNgayCho[];
   proposedAction: (HanhDong & { tieuDe: string }) | null;
   simulation: { verdict: string; balances: number[]; balancesXau?: number[]; moods: string[] } | null;
 };
 
 export function chat(message: string, history: TinNhan[], hoSo: HoSo) {
-  return post<TraLoiChat>('/api/chat', { message, history, hoSo });
+  // Gửi ngày trên máy người dùng để "hôm nay tiêu 120k" ghi đúng ngày.
+  return post<TraLoiChat>('/api/chat', { message, history, hoSo, homNay: ngay_iso(new Date()) });
 }
 
 export async function xac_nhan_khoan(items: KhoanCho[]) {
