@@ -36,7 +36,7 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
         </Text>
       </View>
 
-      <Pressable style={styles.dongY} onPress={() => setDongY((x) => !x)} accessibilityRole="checkbox" accessibilityState={{ checked: dongY }}>
+      <Pressable style={styles.dongY} onPress={() => setDongY((x) => !x)} role="checkbox" aria-checked={dongY}>
         <View style={[styles.o, dongY && styles.oOn]}>{dongY && <Text style={styles.tick}>✓</Text>}</View>
         <Text style={styles.dongYText}>
           Tôi đồng ý cho MeMe FinGuard xử lý dữ liệu tôi nhập (khoản thu chi, nợ, ảnh và chữ quảng cáo): lưu trên Supabase theo một

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { viec_nen_lam } from '../api';
+import { dong_y, viec_nen_lam } from '../api';
+import { formatVND } from '../format';
 import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
-import { GHI_CHU_CHI_SO, ly_do, thang_te_nhat, viec_nen_lam_du_phong } from '../suc_khoe';
+import { GHI_CHU_CHI_SO, goi_y_de_danh, ly_do, thang_te_nhat, viec_nen_lam_du_phong } from '../suc_khoe';
 import { type HoSo, type MucTamTrang, TAM_TRANG } from '../tinh_toan';
 
 const MAU: Record<MucTamTrang, { nen: string; vien: string; chu: string }> = {
@@ -47,9 +48,49 @@ export function TheSucKhoe({ hoSo }: { hoSo: HoSo }) {
         <Text style={styles.dam}>Việc nên làm{hienViec?.nguon === 'ai' ? ' (AI gợi ý)' : ''}: </Text>
         {hienViec ? <Text style={styles.dong}>{hienViec.action}</Text> : <ActivityIndicator style={styles.trai} />}
       </View>
+      <GoiYDeDanh hoSo={hoSo} />
       <Text style={styles.ghiChu}>
         {GHI_CHU_CHI_SO} {GHI_CHU_DU_BAO_XA}
       </Text>
+    </View>
+  );
+}
+
+/** Dư nhiều (12 tháng đều Thoải mái): gợi ý để dành, số do code tính; chỉ tạo kế hoạch và lời nhắc khi bấm Đồng ý. */
+function GoiYDeDanh({ hoSo }: { hoSo: HoSo }) {
+  const goiY = useMemo(() => goi_y_de_danh(hoSo), [hoSo]);
+  const [trangThai, setTrangThai] = useState<'cho' | 'dang' | 'xong' | 'bo'>('cho');
+  const [loi, setLoi] = useState<string | null>(null);
+  if (!goiY || trangThai === 'bo') return null;
+  if (trangThai === 'xong') return <Text style={[styles.dong, styles.xong]}>✅ Đã tạo kế hoạch để dành và {goiY.reminders.length} lời nhắc cuối tháng.</Text>;
+  const dongY = async () => {
+    setTrangThai('dang');
+    setLoi(null);
+    try {
+      await dong_y(goiY);
+      setTrangThai('xong');
+    } catch (e) {
+      setLoi((e as Error).message);
+      setTrangThai('cho');
+    }
+  };
+  return (
+    <View style={styles.goiY}>
+      <Text style={styles.dong}>
+        <Text style={styles.dam}>Gợi ý để dành: </Text>
+        mỗi tháng {formatVND(goiY.moiThang)} vào quỹ dự phòng, {goiY.soThang} tháng được {formatVND(goiY.moiThang * goiY.soThang)}. Đây là
+        một nửa phần dư ít nhất trong trường hợp xấu.
+      </Text>
+      {loi && <Text style={styles.loi}>{loi}</Text>}
+      <View style={styles.hang}>
+        <Pressable style={[styles.nut, trangThai === 'dang' && styles.tat]} disabled={trangThai === 'dang'} onPress={dongY}>
+          {trangThai === 'dang' ? <ActivityIndicator color="#fff" /> : <Text style={styles.nutText}>Đồng ý</Text>}
+        </Pressable>
+        <Pressable onPress={() => setTrangThai('bo')}>
+          <Text style={styles.boQua}>Để sau</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.ghiChu}>App chỉ tạo kế hoạch và lời nhắc khi bạn bấm Đồng ý.</Text>
     </View>
   );
 }
@@ -63,4 +104,12 @@ const styles = StyleSheet.create({
   viec: { marginTop: 8 },
   trai: { alignSelf: 'flex-start', marginTop: 4 },
   ghiChu: { fontSize: 12, color: '#6b7280', marginTop: 10, fontStyle: 'italic' },
+  goiY: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#a6e3bf' },
+  hang: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 10 },
+  nut: { backgroundColor: '#1a7f4b', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 22, minWidth: 110, alignItems: 'center' },
+  tat: { opacity: 0.6 },
+  nutText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  boQua: { color: '#374151', fontSize: 14, textDecorationLine: 'underline' },
+  loi: { color: '#c0392b', marginTop: 6, fontSize: 13 },
+  xong: { marginTop: 10, color: '#14532d', fontWeight: '600' },
 });

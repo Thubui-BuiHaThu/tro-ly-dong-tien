@@ -17,14 +17,41 @@ export function loc_khoan_moi(daCo: KhoanCho[], moi: KhoanCho[]): { them: KhoanC
   return { them, trung: moi.length - them.length };
 }
 
-/** Dòng database giống hệt nhau (dùng ở api/confirm để chặn lưu trùng). */
+/** Từ chung trong tên khoản, bỏ đi khi so tên ("Tiền điện nước hằng tháng" ≈ "Điện nước"). */
+const TU_CHUNG = new Set(['tien', 'chi', 'phi', 'khoan', 'hang', 'moi', 'thang', 'mot', 'lan', 'cac', 'va', 'cho', 'tra', 'hoa', 'don', 'nam']);
+
+const tu_trong_ten = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !TU_CHUNG.has(w));
+
+/**
+ * Hai tên khoản cùng chỉ một thứ: sau khi bỏ dấu và từ chung, một tên chứa hết từ của tên kia
+ * ("Tiền điện nước" và "Điện nước mỗi tháng"). Tên khác hẳn ("Netflix" và "Phòng gym") thì không.
+ */
+export function ten_giong(a: string, b: string): boolean {
+  const x = tu_trong_ten(a);
+  const y = tu_trong_ten(b);
+  if (!x.length || !y.length) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  const [ngan, dai] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
+  return ngan.every((w) => dai.has(w));
+}
+
+/**
+ * Dòng database trùng với dòng đã có (dùng ở api/confirm để chặn lưu trùng): mọi cột số khớp đúng,
+ * cột tên so theo nghĩa (AI có thể đặt tên hơi khác cho cùng một khoản khi người dùng gửi lại).
+ */
 export function dong_trung(a: Record<string, unknown>, b: Record<string, unknown>, cot: string[]): boolean {
   const bang = (x: unknown, y: unknown) => {
     if (x == null || y == null) return x == null && y == null;
     // Supabase có thể trả số lớn dạng chuỗi.
     return x === y || (typeof x !== 'string' || typeof y !== 'string' ? Number(x) === Number(y) : false);
   };
-  return cot.every((c) => bang(a[c], b[c]));
+  return cot.every((c) => (c === 'name' && typeof a[c] === 'string' && typeof b[c] === 'string' ? ten_giong(a[c], b[c]) : bang(a[c], b[c])));
 }
 export const COT_SO_SANH = {
   cashflows: ['type', 'name', 'amount', 'start_month', 'end_month'],

@@ -1,8 +1,8 @@
 // Sức khỏe tài chính: cùng công thức và 4 mức với tam_trang trong tinh_toan.ts (chỉ đổi tên hiển thị).
 // Mọi con số ở đây do code tính; AI chỉ viết một câu "việc nên làm" từ số liệu này.
-import type { PhanTich } from './soi_uu_dai';
+import { type HanhDong, type PhanTich, ngay_cua_thang } from './soi_uu_dai';
 import { SO_THANG, ten_thang, thang_ngoai_du_bao, thang_that } from './thang';
-import { type HoSo, type MucTamTrang, TAM_TRANG, type ThangTamTrang, noTrongThang, tam_trang } from './tinh_toan';
+import { type HoSo, type MucTamTrang, TAM_TRANG, type ThangTamTrang, du_bao, ho_so_xau, noTrongThang, phan_thieu, tam_trang } from './tinh_toan';
 
 export { ten_thang } from './thang';
 
@@ -231,4 +231,35 @@ export function loi_khuyen_sai(cau: string, homNay: Date = new Date()): string |
   const ngoai = thang_ngoai_du_bao(cau, homNay);
   if (ngoai) return `nhắc tháng ${ngoai} ngoài 12 tháng dự báo`;
   return null;
+}
+
+// ---------- Gợi ý để dành khi dư nhiều (nút Đồng ý ở Tổng quan) ----------
+
+/**
+ * Cả 12 tháng đều "Thoải mái": gợi ý để dành mỗi tháng một nửa phần dư ít nhất của trường hợp xấu
+ * (chi sinh hoạt +15%), làm tròn xuống 100.000đ. Số do code tính; chỉ tạo khi người dùng bấm Đồng ý.
+ * null nếu có tháng không Thoải mái hoặc phần để dành dưới 100.000đ.
+ */
+export function goi_y_de_danh(hoSo: HoSo, homNay: Date = new Date()): (HanhDong & { moiThang: number; soThang: number }) | null {
+  if (phan_thieu(hoSo).length) return null;
+  if (tam_trang(hoSo).some((t) => t.muc !== 'comfortable')) return null;
+  const xau = du_bao(ho_so_xau(hoSo));
+  const duItNhat = Math.min(...xau.map((t) => t.income - t.outflow));
+  const moiThang = Math.floor(duItNhat / 2 / 100_000) * 100_000;
+  if (!(moiThang >= 100_000)) return null;
+  const soThang = xau.length;
+  const vnd = (n: number) => `${n.toLocaleString('vi-VN').replace(/,/g, '.')}đ`;
+  return {
+    type: 'saving_plan',
+    plan: {
+      goal: 'Quỹ dự phòng',
+      target_amount: moiThang * soThang,
+      monthly_saving: Array.from({ length: soThang }, () => moiThang),
+      buy_month: soThang,
+      start_date: ngay_cua_thang(homNay, 1, 1),
+    },
+    reminders: Array.from({ length: soThang }, (_, i) => ({ title: `Để dành ${vnd(moiThang)} vào quỹ dự phòng`, due_date: ngay_cua_thang(homNay, i + 1, 31) })),
+    moiThang,
+    soThang,
+  };
 }
