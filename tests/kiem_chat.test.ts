@@ -94,3 +94,15 @@ describe('(d) Mở đầu bằng nhãn kết luận', () => {
     assert.equal(mo_dau_nhan('Vừa sức: mua được.', 'Căng'), 'Căng. Mua được.');
   });
 });
+
+describe('Nói có thẻ mà không có thẻ', () => {
+  it('Nhận ra và bỏ vế nói về thẻ', async () => {
+    const { bo_cau_the_ao, noi_co_the } = await import('../src/kiem_chat');
+    const c = 'bạn kiểm tra thẻ sinh hoạt 4tr bên dưới nhé, bấm xác nhận để lưu lại nha';
+    assert.ok(noi_co_the(c));
+    const r = bo_cau_the_ao(c);
+    assert.ok(!noi_co_the(r), r);
+    assert.ok(r.length > 0);
+    assert.equal(bo_cau_the_ao('Tai nghe 500k là Căng. Bấm xác nhận để lưu nhé.'), 'Tai nghe 500k là Căng.');
+  });
+});

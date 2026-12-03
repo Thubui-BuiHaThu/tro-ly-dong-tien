@@ -95,6 +95,7 @@ function cham_chat(d: DapAn, r: any): KetQua {
   // (a) Mọi mẫu chat: không nói đã lưu / đã ghi nhận (AI không tự lưu); có thẻ thì phải bảo bấm Xác nhận để lưu.
   if (DA_LUU.test(reply)) lyDo.push('nói đã lưu/đã ghi nhận khi chưa xác nhận');
   if (items.length && !/bấm\s+xác nhận để lưu/i.test(reply)) lyDo.push('có thẻ nhưng không nói "bấm Xác nhận để lưu"');
+  if (!items.length && !r.proposedAction && /thẻ (bên dưới|ở dưới|phía dưới)|bấm\s+xác nhận/i.test(reply)) lyDo.push('nói có thẻ nhưng không có thẻ nào');
   // (b) Không có thẻ trùng cho cùng một khoản.
   const khoa = items.map((i) => `${i.loai}|${i.so_tien}|${i.so_thang ?? ''}|${i.thang_bat_dau ?? 1}`);
   if (new Set(khoa).size !== khoa.length) lyDo.push('thẻ trùng');

@@ -49,6 +49,21 @@ export function sua_cau_da_luu(reply: string, coTheCho: boolean): string {
   return con || reply;
 }
 
+/** Câu trả lời nói có thẻ chờ xác nhận (dùng để bắt trường hợp AI nói có thẻ mà chưa gọi luu_khoan). */
+const NOI_CO_THE = /thẻ (bên dưới|ở dưới|phía dưới)|bấm\s+xác nhận/i;
+export const noi_co_the = (chu: string) => NOI_CO_THE.test(chu);
+
+/** Không có thẻ nào mà câu trả lời lại bảo kiểm tra thẻ / bấm Xác nhận: bỏ các vế đó. */
+export function bo_cau_the_ao(reply: string): string {
+  const con = reply
+    .split(/(?<=[.!?;,])\s+/)
+    .filter((v) => !noi_co_the(v))
+    .join(' ')
+    .trim()
+    .replace(/[,;]\s*$/, '.');
+  return con || 'Mình chưa tạo được thẻ cho khoản này. Bạn nói lại tên khoản và số tiền giúp mình nhé.';
+}
+
 /** Câu hỏi có nên mua / mua được không mà có nhắc lãi, phí hoặc "0%": cần cả soi_uu_dai và mo_phong_mua. */
 export function can_ca_hai_cong_cu(message: string): boolean {
   const s = message.toLowerCase();

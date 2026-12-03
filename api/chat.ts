@@ -4,7 +4,7 @@
 // Gemini chọn công cụ; code trong src/ tính mọi con số. luu_khoan / tao_ke_hoach / tao_nhac_no chỉ trả đề xuất:
 // app hiện thẻ, người dùng bấm xác nhận thì mới gọi api/confirm hoặc api/actions-approve để lưu.
 import { LoiAI, loi_tieng_viet, phan_hoi_loi } from '../src/loi_gemini';
-import { can_ca_hai_cong_cu, loc_khoan_moi, mo_dau_nhan, sua_cau_da_luu } from '../src/kiem_chat';
+import { bo_cau_the_ao, can_ca_hai_cong_cu, loc_khoan_moi, mo_dau_nhan, noi_co_the, sua_cau_da_luu } from '../src/kiem_chat';
 import { NHAN_PHAN_THIEU, phan_thieu } from '../src/tinh_toan';
 import { CONG_CU, type KetQuaCongCu, LoiCongCu, chay_cong_cu, kiem_tra_ho_so } from '../src/tro_ly';
 
@@ -121,6 +121,7 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
   let simulation: KetQuaCongCu['simulation'] = undefined;
   let simTuSoiUuDai = false;
   let daNhac = false;
+  let daNhacThe = false;
   const congCuDaGoi: string[] = [];
   const congCuThanhCong = new Set<string>();
 
@@ -143,6 +144,17 @@ HỒ SƠ HIỆN THIẾU: ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')}. 
           continue;
         }
         let reply = chu_cua(steps) || 'Mình chưa hiểu ý bạn, bạn nói rõ hơn được không?';
+        // AI nói "kiểm tra thẻ / bấm Xác nhận" mà chưa có thẻ nào (quên gọi luu_khoan): nhắc một lần.
+        const coThe = (pendingItems ?? []).length > 0 || Boolean(proposedAction);
+        if (!coThe && noi_co_the(reply) && !daNhacThe) {
+          daNhacThe = true;
+          input.push(...steps, {
+            type: 'user_input',
+            content: [{ type: 'text', text: '(Nhắc của hệ thống, không phải người dùng) Bạn vừa nói có thẻ nhưng chưa gọi luu_khoan nên chưa có thẻ nào. Nếu người dùng đã kể đủ khoản và số tiền thì gọi luu_khoan ngay; nếu thiếu thì hỏi lại. Rồi trả lời lại.' }],
+          });
+          continue;
+        }
+        if (!coThe && noi_co_the(reply)) reply = bo_cau_the_ao(reply);
         if (status && status !== 'completed') console.error('Gemini status', status);
         // Hậu kiểm bằng code: không nói "đã lưu"; có kết luận thì mở đầu bằng nhãn kết luận.
         reply = sua_cau_da_luu(reply, (pendingItems ?? []).length > 0);

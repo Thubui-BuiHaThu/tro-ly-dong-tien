@@ -70,7 +70,9 @@ export function kiem_tra_khoan(raw: unknown): KhoanCho {
   const soThang = k.so_thang == null || k.so_thang === 0 ? null : k.so_thang;
   if (soThang !== null && !soNguyen(soThang, 1, 120)) throw new LoiCongCu(`Số tháng của "${ten}" không hợp lệ.`);
   if (loai === 'debt' && soThang === null) {
-    throw new LoiCongCu(`Thiếu số kỳ còn lại của khoản nợ "${ten}": hãy hỏi người dùng, không đoán.`);
+    throw new LoiCongCu(
+      `Thiếu so_thang (số kỳ còn lại) của khoản nợ "${ten}". Nếu người dùng ĐÃ nói số kỳ (ví dụ "còn 10 kỳ", "trong 6 tháng") thì gọi lại luu_khoan với so_thang đó; nếu chưa nói thì hỏi người dùng, không đoán.`,
+    );
   }
   const batDau = k.thang_bat_dau == null ? 1 : k.thang_bat_dau;
   if (!soNguyen(batDau, 1, 24)) throw new LoiCongCu('thang_bat_dau phải từ 1 đến 24.');
