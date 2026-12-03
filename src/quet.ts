@@ -1,6 +1,7 @@
 // API công khai /api/v1/scan: dựng kết quả từ phần AI đọc (giống api/offer) bằng đúng các hàm tính của app.
 import { GHI_CHU_CHI_PHI_VAY, NHAN_DAU_HIEU_OPS, NHAN_KIEU, hai_nhan, ten_mien } from './ops';
-import { CHUA_RO_LAI, type DauHieu, type LoaiDauHieu, type UuDaiNhap, NHAN_DAU_HIEU, cac_ky_tra, du_so, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
+import { kiem_tra_gia_danh } from './gia_danh';
+import { CAC_LOAI_DAU_HIEU, CHUA_RO_LAI, type DauHieu, type LoaiDauHieu, type UuDaiNhap, NHAN_DAU_HIEU, cac_ky_tra, du_so, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
 import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
 import { cac_thang_that, thang_that } from './thang';
 import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_DU_BAO_XA, SO_THANG_DU_BAO, thieu_cong_don, GHI_CHU_THAM_KHAO, type HoSo, type Khoan, type No, NHAN_KET_LUAN, NHAN_PHAN_THIEU, TAM_TRANG, lai_that, phan_thieu } from './tinh_toan';
@@ -52,6 +53,7 @@ export type DaDoc = {
   interestBasisRead: string;
   redFlags: { kind: string; detail: string }[];
   sourceText: string;
+  sender?: string;
 };
 
 const tron = (x: number) => Math.round(x);
@@ -60,8 +62,8 @@ const tron = (x: number) => Math.round(x);
 export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new Date()) {
   const u = doc.offer;
   const dauHieu: DauHieu[] = gop_dau_hieu(
-    doc.redFlags.filter((f): f is DauHieu => ['upfront_fee', 'asks_password_otp', 'strange_link', 'other'].includes(f.kind)),
-    soi_dau_hieu(doc.sourceText),
+    doc.redFlags.filter((f): f is DauHieu => (CAC_LOAI_DAU_HIEU as string[]).includes(f.kind)),
+    soi_dau_hieu(doc.sourceText, doc.sender ?? ''),
   );
   // Lãi hoặc phí chưa rõ (quảng cáo không ghi) thì không tính lãi thật: không coi là 0.
   const uDu = du_so(u) && doc.status === 'ok' && !kiem_tra_uu_dai(u) ? u : null;
@@ -143,6 +145,9 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
       scamTypeLabel: NHAN_KIEU[nhan.luaDao.kieu],
       signals: nhan.luaDao.signals.map((s) => ({ code: s, label: NHAN_DAU_HIEU_OPS[s] })),
       reminder: nhan.luaDao.loiNhac,
+      /** Nội dung nhân danh một tổ chức mà không thấy dấu hiệu bất thường: nhắc tự kiểm tra nguồn. */
+      sourceNote: kiem_tra_gia_danh(doc.sourceText, doc.sender ?? '').ghiChu,
+      claimedSender: kiem_tra_gia_danh(doc.sourceText, doc.sender ?? '').toChuc?.ten ?? null,
     },
     borrowingCost: nhan.chiPhi
       ? { level: nhan.chiPhi.muc, label: nhan.chiPhi.nhan, realYearlyRatePercent: nhan.chiPhi.phanTram, thresholds: GHI_CHU_CHI_PHI_VAY }

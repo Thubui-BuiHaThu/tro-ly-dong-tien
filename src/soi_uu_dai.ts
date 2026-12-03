@@ -1,5 +1,6 @@
 // Soi ưu đãi: phần code thuần sau khi AI đã đọc quảng cáo và người dùng đã xác nhận số.
 // AI chỉ đọc; mọi con số (kỳ trả, lãi thật, số dư, kết luận) đều tính ở đây.
+import { kiem_tra_gia_danh } from './gia_danh';
 import { link_dang_ngo } from './link';
 import {
   type HoSo,
@@ -32,13 +33,16 @@ export type UuDai = {
   promises: string[];
 };
 
-export type LoaiDauHieu = 'upfront_fee' | 'asks_password_otp' | 'strange_link' | 'other';
+export type LoaiDauHieu = 'upfront_fee' | 'asks_password_otp' | 'impersonation' | 'too_good_promise' | 'strange_link' | 'other';
+export const CAC_LOAI_DAU_HIEU: LoaiDauHieu[] = ['upfront_fee', 'asks_password_otp', 'impersonation', 'too_good_promise', 'strange_link', 'other'];
 
 export type DauHieu = { kind: LoaiDauHieu; detail: string };
 
 export const NHAN_DAU_HIEU: Record<LoaiDauHieu, string> = {
   upfront_fee: 'Đòi đóng phí trước khi giải ngân',
   asks_password_otp: 'Hỏi mật khẩu hoặc mã OTP',
+  impersonation: 'Giả danh ngân hàng hoặc tổ chức',
+  too_good_promise: 'Hứa duyệt chắc chắn, không thẩm định',
   strange_link: 'Có đường link lạ',
   other: 'Dấu hiệu khác',
 };
@@ -150,7 +154,7 @@ const bo_dau = (s: string) =>
  * Tìm 3 dấu hiệu trong plan: đòi phí trước khi giải ngân, hỏi mật khẩu hoặc OTP, link lạ (tên miền đáng ngờ, xem link.ts).
  * Chỉ là gợi ý; AI cũng trả dấu hiệu riêng và hai nguồn được gộp lại.
  */
-export function soi_dau_hieu(chu: string): DauHieu[] {
+export function soi_dau_hieu(chu: string, benGuiAI = ''): DauHieu[] {
   const s = bo_dau(chu);
   const ra: DauHieu[] = [];
 
@@ -166,10 +170,17 @@ export function soi_dau_hieu(chu: string): DauHieu[] {
   const coVay = /giai ngan|khoan vay|vay\b|vay tien/.test(s);
   const phiTruoc =
     /(phi|dong|nop|chuyen khoan|chuyen)[^.!?\n]{0,60}(truoc|de giai ngan|moi giai ngan|kich hoat)/.test(s) ||
-    /(truoc khi|de) giai ngan[^.!?\n]{0,40}(phi|dong|nop|chuyen)/.test(s);
+    /(truoc khi|de) giai ngan[^.!?\n]{0,40}(phi|dong|nop|chuyen)/.test(s) ||
+    // "Hồ sơ đã duyệt. Vui lòng chuyển khoản phí bảo hiểm…": báo duyệt rồi bảo đóng phí cũng là đòi phí trước.
+    /(duoc duyet|da duyet|cho giai ngan)[^\n]{0,80}(chuyen khoan|chuyen tien|dong|nop)[^.!?\n]{0,30}phi/.test(s);
   if (coVay && phiTruoc) {
     ra.push({ kind: 'upfront_fee', detail: 'Yêu cầu đóng tiền trước rồi mới giải ngân.' });
   }
+
+  // Giả danh: so bên tự xưng gửi (AI ghi lại từ logo / chữ, hoặc code đoán từ chữ) với trang chính thức (gia_danh.ts).
+  const gd = kiem_tra_gia_danh(chu, benGuiAI);
+  if (gd.giaDanh.length) ra.push({ kind: 'impersonation', detail: gd.giaDanh.slice(0, 2).join(' ') });
+  if (gd.huaHen) ra.push({ kind: 'too_good_promise', detail: gd.huaHen });
   return ra;
 }
 

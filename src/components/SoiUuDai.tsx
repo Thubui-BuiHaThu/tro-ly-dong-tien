@@ -34,6 +34,7 @@ import {
   TAM_TRANG,
   phan_thieu,
 } from '../tinh_toan';
+import { kiem_tra_gia_danh } from '../gia_danh';
 import { GHI_CHU_CHI_PHI_VAY, type MucChiPhiVay, type MucRuiRo, hai_nhan } from '../ops';
 import { GHI_CHU_CHI_SO, cau_bao_dong, thang_bao_dong } from '../suc_khoe';
 import { cac_thang_xau } from '../tro_ly';
@@ -236,8 +237,8 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
           {doc.offer.interestRate === null && (
             <Dong nhan="Lãi thật" giaTri={CHUA_RO_LAI} dam />
           )}
-          <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} laiNam={null} />
-          <DanhSachDauHieu dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))} />
+          <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))} laiNam={null} ghiChuNguon={kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu} />
+          <DanhSachDauHieu dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))} />
           <Text style={[styles.ai, styles.mt12]}>🤖 {doc.question}</Text>
           <TextInput style={styles.input} placeholder="Trả lời ở đây" placeholderTextColor={mau.phu} value={traLoi} onChangeText={setTraLoi} />
           <Pressable style={[styles.btnChinh, styles.mt8, (dangDoc || !traLoi.trim()) && styles.disabled]} onPress={gui} disabled={dangDoc || !traLoi.trim()}>
@@ -262,8 +263,9 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
         <KetQua
           hoSo={hoSo}
           uuDai={daXacNhan}
-          dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText))}
+          dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))}
           nguon={doc.sourceText}
+          ghiChuNguon={kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu}
           onMoOps={onMoOps}
           onSua={() => setDaXacNhan(null)}
           onNhapNhanh={onNhapNhanh}
@@ -420,6 +422,7 @@ function KetQua({
   uuDai,
   dauHieu,
   nguon,
+  ghiChuNguon,
   onMoOps,
   onSua,
   onNhapNhanh,
@@ -428,6 +431,7 @@ function KetQua({
   uuDai: UuDai;
   dauHieu: DauHieu[];
   nguon: string;
+  ghiChuNguon: string | null;
   onMoOps?: () => void;
   onSua: () => void;
   onNhapNhanh: (thieu: PhanThieu[]) => void;
@@ -479,7 +483,7 @@ function KetQua({
         {duDuLieu && <Text style={[styles.verdict, mauMuc(mau, MAU_KET_LUAN[v])]}>{NHAN_KET_LUAN[v]}</Text>}
         <Dong nhan="Trả mỗi tháng" giaTri={formatVND(pt.moiThang)} />
         <Dong nhan="Tốn thêm so với giá" giaTri={formatVND(pt.tonThem)} />
-        <HaiNhan dauHieu={dauHieu} laiNam={pt.laiNam} />
+        <HaiNhan dauHieu={dauHieu} laiNam={pt.laiNam} ghiChuNguon={ghiChuNguon} />
         {uuDai.promises.length > 0 && <Text style={styles.muted}>Quảng cáo hứa: {uuDai.promises.join(', ')}</Text>}
 
         {duDuLieu ? (
@@ -565,7 +569,7 @@ function Dong({ nhan, giaTri, dam }: { nhan: string; giaTri: string; dam?: boole
 const MAU_MUC: Record<MucRuiRo | MucChiPhiVay, MucMau> = { thap: 'thu', trung_binh: 'vang', cao: 'chi' };
 
 /** Hai nhãn riêng: Nguy cơ lừa đảo (dấu hiệu, như trước) và Chi phí vay (lãi năm thật, ngưỡng do đội đặt). */
-function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | null }) {
+function HaiNhan({ dauHieu, laiNam, ghiChuNguon }: { dauHieu: DauHieu[]; laiNam: number | null; ghiChuNguon?: string | null }) {
   const styles = useStyles();
   const { mau } = useGiaoDien();
   const n = hai_nhan(dauHieu.map((d) => d.kind), laiNam);
@@ -576,7 +580,7 @@ function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | nul
           <Text style={styles.nhanTieuDe}>Nguy cơ lừa đảo</Text>
           <Text style={[styles.nhanGiaTri, mauMuc(mau, MAU_MUC[n.luaDao.muc])]}>{n.luaDao.nhan}</Text>
           <Text style={styles.nhanChu}>
-            Theo dấu hiệu: đòi phí trước, hỏi OTP/mật khẩu, link lạ, lãi bất thường (điểm {n.luaDao.diem}).
+            Theo dấu hiệu: đòi phí trước, hỏi OTP/mật khẩu, giả danh ngân hàng, link lạ, lãi bất thường (điểm {n.luaDao.diem}).
           </Text>
         </View>
         <View style={styles.nhanO}>
@@ -590,6 +594,7 @@ function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number | nul
         </View>
       </View>
       {n.luaDao.loiNhac && <Text style={styles.nhacGiayPhep}>ℹ️ {n.luaDao.loiNhac}</Text>}
+      {ghiChuNguon && <Text style={styles.nhacGiayPhep}>ℹ️ {ghiChuNguon}</Text>}
       <Text style={styles.muted}>{GHI_CHU_CHI_PHI_VAY}</Text>
     </View>
   );

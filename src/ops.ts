@@ -55,7 +55,7 @@ export type KieuLuaDao = 'lua_otp' | 'phi_truoc' | 'link_gia' | 'lai_an' | 'khac
 export const NHAN_KIEU: Record<KieuLuaDao, string> = {
   lua_otp: 'Lừa lấy OTP, mật khẩu',
   phi_truoc: 'Đòi phí trước khi giải ngân',
-  link_gia: 'Link lạ, giả mạo',
+  link_gia: 'Giả danh, link giả mạo',
   lai_an: 'Lãi thật cao, ẩn trong phí',
   khac: 'Khác',
 };
@@ -64,6 +64,8 @@ export type DauHieuOps = LoaiDauHieu | 'high_rate';
 export const NHAN_DAU_HIEU_OPS: Record<DauHieuOps, string> = {
   upfront_fee: 'Đòi phí trước',
   asks_password_otp: 'Hỏi OTP/mật khẩu',
+  impersonation: 'Giả danh ngân hàng/tổ chức',
+  too_good_promise: 'Hứa duyệt chắc chắn',
   strange_link: 'Link lạ',
   other: 'Dấu hiệu khác',
   high_rate: 'Lãi thật trên 20%/năm',
@@ -92,7 +94,7 @@ export function phan_loai(signals: DauHieuOps[], laiNam: number | null): { kieu:
     ? 'lua_otp'
     : co('upfront_fee')
       ? 'phi_truoc'
-      : co('strange_link')
+      : co('impersonation') || co('strange_link')
         ? 'link_gia'
         : co('high_rate')
           ? 'lai_an'
@@ -100,6 +102,10 @@ export function phan_loai(signals: DauHieuOps[], laiNam: number | null): { kieu:
   let diem = 0;
   if (co('asks_password_otp')) diem += 3;
   if (co('upfront_fee')) diem += 3;
+  // Giả danh ngân hàng / tổ chức (code đối chiếu với trang chính thức, xem gia_danh.ts) là dấu hiệu mạnh như đòi phí trước.
+  if (co('impersonation')) diem += 3;
+  // Hứa duyệt chắc chắn, không thẩm định khi nhân danh ngân hàng: dấu hiệu vừa.
+  if (co('too_good_promise')) diem += 2;
   // Link lạ là dấu hiệu yếu (1 điểm): chỉ một dấu hiệu yếu thì nguy cơ Thấp.
   if (co('strange_link')) diem += 1;
   if (co('other')) diem += 1;

@@ -11,7 +11,7 @@ export const NEN_TANG = [
 ];
 
 /** Tên dễ bị giả và trang chính thức của từng tên. */
-const THUONG_HIEU: { ten: string; tuKhoa: string[]; chinhThuc: string[] }[] = [
+export const THUONG_HIEU: { ten: string; tuKhoa: string[]; chinhThuc: string[] }[] = [
   { ten: 'Vietcombank', tuKhoa: ['vietcombank'], chinhThuc: ['vietcombank.com.vn'] },
   { ten: 'Techcombank', tuKhoa: ['techcombank'], chinhThuc: ['techcombank.com.vn', 'techcombank.com'] },
   { ten: 'VietinBank', tuKhoa: ['vietinbank'], chinhThuc: ['vietinbank.vn'] },
@@ -56,7 +56,7 @@ const DUOI_XAU = [
 const DUOI_BIET = new Set([...DUOI_XAU, 'vn', 'com', 'net', 'org', 'biz', 'me', 'io', 'co', 'app', 'asia', 'ly', 'to', 'ws', 'pro', 'id', 'gy', 'gd', 'ee', 'be', 'at', 'tv', 'ru', 'cn']);
 const HAU_TO_HAI_CAP = ['com.vn', 'net.vn', 'org.vn', 'edu.vn', 'gov.vn', 'co.uk', 'com.au'];
 
-const thuoc = (mien: string, goc: string) => mien === goc || mien.endsWith(`.${goc}`);
+export const thuoc = (mien: string, goc: string) => mien === goc || mien.endsWith(`.${goc}`);
 
 export type LoaiLink = 'rut_gon' | 'gia_ten' | 'gan_giong' | 'duoi_xau' | 'ip' | 'ky_tu_la';
 export type LinkDangNgo = { link: string; mien: string; loai: LoaiLink; lyDo: string };

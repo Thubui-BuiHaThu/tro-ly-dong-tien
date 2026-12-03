@@ -36,6 +36,8 @@ export type KetQuaDoc = {
   redFlags: DauHieu[];
   transcript: string;
   sourceText: string;
+  /** Tổ chức nội dung tự xưng là bên gửi (AI ghi lại), "" nếu không có. */
+  sender?: string;
 };
 
 export function doc_uu_dai(input: { text: string } | { imageBase64: string; mimeType: string }) {
