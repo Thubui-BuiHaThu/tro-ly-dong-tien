@@ -130,13 +130,24 @@ export function kiem_tra_gia_danh(chu: string, benGuiAI = ''): KetQuaGiaDanh {
           : `Nhân danh ${ten} nhưng dẫn tới ${ngoai[0].mien}, không phải trang chính thức${toChuc.chinhThuc[0] ? ` (${toChuc.chinhThuc[0]})` : ''}.`,
       );
     }
-    if (SO_DI_DONG.test(chu) || /(ket ban|add|nhan tin|lien he|lien lac|inbox|nhan|qua) zalo(?! ?pay)/.test(s)) {
+    // Câu code viết từ mã QR (doc_qr.ts) xét riêng: số tài khoản trong QR có thể trông như số di động.
+    const khongQr = chu.replace(/Mã QR trong ảnh[^\n]*/g, ' ');
+    const sKhongQr = bo_dau(khongQr);
+    if (SO_DI_DONG.test(khongQr) || /(ket ban|add|nhan tin|lien he|lien lac|inbox|nhan|qua) zalo(?! ?pay)/.test(sKhongQr)) {
       giaDanh.push(`Nhân danh ${ten} nhưng liên hệ qua số di động hoặc Zalo cá nhân, không phải tổng đài chính thức.`);
     }
-    const chuyenTien = /(chuyen khoan|chuyen tien|chuyen truoc|nap tien|dong phi|nop phi|thanh toan phi)/.test(s);
-    const taiKhoan = /(\bstk\b|so tai khoan|so tk\b|chu tai khoan|chu tk\b|\bctk\b|tai khoan nhan)/.test(s);
-    if (chuyenTien && taiKhoan) {
-      giaDanh.push(`Nhân danh ${ten} nhưng bảo chuyển tiền vào một số tài khoản. Tổ chức thật không bắt chuyển tiền để được vay hay nhận tiền.`);
+    if (/ma qr trong anh: chuyen khoan/.test(s)) {
+      giaDanh.push(`Nhân danh ${ten} nhưng mã QR trong ảnh là lệnh chuyển tiền vào một tài khoản. Tổ chức thật không bắt quét QR chuyển tiền để được vay hay nhận tiền.`);
+    } else {
+      const chuyenTien = /(chuyen khoan|chuyen tien|chuyen truoc|nap tien|dong phi|nop phi|thanh toan phi)/.test(sKhongQr);
+      const taiKhoan = /(\bstk\b|so tai khoan|so tk\b|chu tai khoan|chu tk\b|\bctk\b|tai khoan nhan)/.test(sKhongQr);
+      if (chuyenTien && taiKhoan) {
+        giaDanh.push(`Nhân danh ${ten} nhưng bảo chuyển tiền vào một số tài khoản. Tổ chức thật không bắt chuyển tiền để được vay hay nhận tiền.`);
+      }
+    }
+    // "Quét mã QR để nhận tiền / giải ngân / xác minh…": dấu hiệu dù không giải được mã.
+    if (/quet (ma )?qr[^.!?\n]{0,30}(nhan tien|giai ngan|xac minh|xac thuc|mo khoa|kich hoat|dang nhap|nhan qua|hoan tien|nhan khoan vay|cap nhat)/.test(sKhongQr)) {
+      giaDanh.push(`Nhân danh ${ten} mà bảo quét mã QR để nhận tiền, giải ngân hoặc xác minh. Tổ chức thật không yêu cầu việc này qua quảng cáo hay tin nhắn.`);
     }
   }
 

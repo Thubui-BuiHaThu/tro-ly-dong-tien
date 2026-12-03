@@ -38,6 +38,8 @@ export type KetQuaDoc = {
   sourceText: string;
   /** Tổ chức nội dung tự xưng là bên gửi (AI ghi lại), "" nếu không có. */
   sender?: string;
+  /** Nhắc về mã QR trong ảnh (code đọc nội dung QR), null nếu ảnh không có QR. */
+  qrNote?: string | null;
 };
 
 export function doc_uu_dai(input: { text: string } | { imageBase64: string; mimeType: string }) {

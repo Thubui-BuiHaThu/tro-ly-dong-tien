@@ -54,6 +54,7 @@ export type DaDoc = {
   redFlags: { kind: string; detail: string }[];
   sourceText: string;
   sender?: string;
+  qrNote?: string | null;
 };
 
 const tron = (x: number) => Math.round(x);
@@ -147,6 +148,7 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new D
       reminder: nhan.luaDao.loiNhac,
       /** Nội dung nhân danh một tổ chức mà không thấy dấu hiệu bất thường: nhắc tự kiểm tra nguồn. */
       sourceNote: kiem_tra_gia_danh(doc.sourceText, doc.sender ?? '').ghiChu,
+      qrNote: doc.qrNote ?? null,
       claimedSender: kiem_tra_gia_danh(doc.sourceText, doc.sender ?? '').toChuc?.ten ?? null,
     },
     borrowingCost: nhan.chiPhi

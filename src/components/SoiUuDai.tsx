@@ -237,7 +237,7 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
           {doc.offer.interestRate === null && (
             <Dong nhan="Lãi thật" giaTri={CHUA_RO_LAI} dam />
           )}
-          <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))} laiNam={null} ghiChuNguon={kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu} />
+          <HaiNhan dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))} laiNam={null} ghiChuNguon={[kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu, doc.qrNote].filter(Boolean).join(' ') || null} />
           <DanhSachDauHieu dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))} />
           <Text style={[styles.ai, styles.mt12]}>🤖 {doc.question}</Text>
           <TextInput style={styles.input} placeholder="Trả lời ở đây" placeholderTextColor={mau.phu} value={traLoi} onChangeText={setTraLoi} />
@@ -265,7 +265,7 @@ export function SoiUuDai({ hoSo, onMoOps, onNhapNhanh }: { hoSo: HoSo; onMoOps?:
           uuDai={daXacNhan}
           dauHieu={gop_dau_hieu(doc.redFlags, soi_dau_hieu(doc.sourceText, doc.sender))}
           nguon={doc.sourceText}
-          ghiChuNguon={kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu}
+          ghiChuNguon={[kiem_tra_gia_danh(doc.sourceText, doc.sender).ghiChu, doc.qrNote].filter(Boolean).join(' ') || null}
           onMoOps={onMoOps}
           onSua={() => setDaXacNhan(null)}
           onNhapNhanh={onNhapNhanh}

@@ -175,6 +175,9 @@ export function soi_dau_hieu(chu: string, benGuiAI = ''): DauHieu[] {
     /(duoc duyet|da duyet|cho giai ngan)[^\n]{0,80}(chuyen khoan|chuyen tien|dong|nop)[^.!?\n]{0,30}phi/.test(s);
   if (coVay && phiTruoc) {
     ra.push({ kind: 'upfront_fee', detail: 'Yêu cầu đóng tiền trước rồi mới giải ngân.' });
+  } else if (coVay && /ma qr trong anh: chuyen khoan/.test(s)) {
+    // Quảng cáo cho vay mà mã QR (code đọc, doc_qr.ts) là lệnh chuyển tiền: người đi vay bị bảo chuyển tiền trước.
+    ra.push({ kind: 'upfront_fee', detail: 'Quảng cáo cho vay mà mã QR lại là lệnh chuyển tiền đi: đây là đòi tiền trước.' });
   }
 
   // Giả danh: so bên tự xưng gửi (AI ghi lại từ logo / chữ, hoặc code đoán từ chữ) với trang chính thức (gia_danh.ts).

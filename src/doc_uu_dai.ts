@@ -1,5 +1,6 @@
 // CHỈ dùng ở server: đọc quảng cáo trả góp / tin nhắn vay bằng Gemini và làm sạch kết quả.
 // Dùng chung cho api/offer (app) và api/v1/scan (API công khai) để hai bên đọc giống hệt nhau.
+import { doc_qr, hieu_qr, nhac_qr } from './doc_qr';
 import { LoiAI, type Part, goi_gemini } from './loi_gemini';
 import { CHUA_RO_LAI, type UuDaiNhap, co_ngu_canh_vay, co_trong_chu, ghi_ro_lai_0, lai_tu_tien_thang } from './soi_uu_dai';
 
@@ -42,6 +43,7 @@ CÁCH ĐIỀN:
   "Ngân hàng X thông báo", "nhân viên X", "[X]" ở đầu tin nhắn. Ghi đúng tên đọc được hoặc tên của logo (ví dụ "Vietcombank", "Bộ Công an").
   Để "" nếu không có, hoặc tổ chức chỉ được nhắc như đối tác thanh toán của cửa hàng (ví dụ "trả góp qua thẻ Sacombank" trong quảng cáo của cửa hàng).
   Không cần đoán logo thật hay giả.
+- hasQrCode: true nếu ảnh có mã QR (ô vuông đen trắng). Không cần đọc nội dung QR: app tự đọc bằng code.
   KHÔNG ghi dấu hiệu nào về đường link (kể cả "strange_link"): app tự kiểm tra tên miền bằng code.
   Link của chính quảng cáo trên Facebook, Shopee, Lazada, Tiki, TikTok, Zalo... không phải dấu hiệu.
 - transcript: chép lại nguyên văn chữ đọc được (tối đa khoảng 1000 ký tự).`;
@@ -75,11 +77,12 @@ const SCHEMA_READ = {
       },
     },
     sender: { type: 'string' },
+    hasQrCode: { type: 'boolean' },
     transcript: { type: 'string' },
   },
   required: [
     'status', 'question', 'missing', 'product', 'price', 'months', 'monthlyPaymentStated',
-    'interestStated', 'interestRatePercentPerMonth', 'interestBasis', 'monthlyFee', 'upfrontFee', 'feeAmountUnknown', 'promises', 'redFlags', 'sender', 'transcript',
+    'interestStated', 'interestRatePercentPerMonth', 'interestBasis', 'monthlyFee', 'upfrontFee', 'feeAmountUnknown', 'promises', 'redFlags', 'sender', 'hasQrCode', 'transcript',
   ],
 };
 
@@ -182,6 +185,7 @@ export function lam_sach_doc(raw: unknown, chuGoc = '') {
       .map((f) => ({ kind: f.kind as string, detail: chuoi(f.detail, 200) })),
     /** Tổ chức nội dung tự xưng là bên gửi (AI chỉ ghi lại; code đối chiếu ở gia_danh.ts). */
     sender: chuoi(r.sender, 120),
+    hasQrCode: r.hasQrCode === true,
     transcript: chuoi(r.transcript, 1500),
   };
 }
@@ -208,13 +212,16 @@ export async function doc_uu_dai(body: Record<string, unknown>) {
 
   const raw = await goi_gemini(SYSTEM_READ, input, SCHEMA_READ);
   const ketQua = lam_sach_doc(raw, text);
+  // Mã QR: AI không giải được, code tự đọc (doc_qr.ts) rồi viết thành một câu nối vào chữ nguồn để soi link / chuyển tiền.
+  const qrChu = image ? doc_qr(image, mime) : null;
+  const qr = qrChu ? hieu_qr(qrChu) : null;
   // Với chữ dán, code tự soi lại trên chính chữ gốc; với ảnh, soi trên chữ AI chép ra.
-  const sourceText = text || ketQua.transcript;
+  const sourceText = [text || ketQua.transcript, qr?.cau].filter(Boolean).join('\n');
   // Chốt chặn: AI hay gắn "đòi phí trước khi giải ngân" cho phí cửa hàng thu khi ký trả góp mua hàng.
   // Không có ngữ cảnh vay / giải ngân / nhận tiền thì bỏ dấu hiệu này (số upfrontFee vẫn giữ để tính lãi).
   // Link do code kiểm tra (link.ts): bỏ mọi dấu hiệu về link của AI (AI hay coi link Facebook của chính quảng cáo là "link lạ").
   const redFlags = ketQua.redFlags
     .filter((f) => f.kind !== 'strange_link' && !(f.kind === 'other' && (VE_LINK.test(f.detail) || VE_GIA_DANH.test(f.detail))))
     .filter((f) => co_ngu_canh_vay(sourceText) || f.kind !== 'upfront_fee');
-  return { ...ketQua, redFlags, sourceText };
+  return { ...ketQua, redFlags, sourceText, qrNote: nhac_qr(qr, ketQua.hasQrCode) };
 }
