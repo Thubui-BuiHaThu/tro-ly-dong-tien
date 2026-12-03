@@ -55,8 +55,10 @@ describe('Ưu đãi "lãi 0%, phí 80k/tháng" trên dòng tiền của Linh', (
     assert.equal(lamTron2(pt.tamTrang[0].chiSo ?? NaN), 0.83);
   });
 
-  it('Cách khác: mua tiền mặt cuối tháng 6 là Căng (trường hợp xấu T1–T3 thiếu), biên dày nhất', () => {
-    assert.equal(pt.choMua?.thangMua, 6);
+  it('Cách khác: mua tiền mặt cuối tháng 7 (6/2027) là Căng (trường hợp xấu T1–T3 thiếu), tháng sớm nhất mà từ lúc mua trường hợp xấu không âm', () => {
+    // Cuối tháng 6 trường hợp xấu còn 5,85tr − 6tr < 0; cuối tháng 7 còn 8,325tr − 6tr ≥ 0.
+    assert.equal(pt.choMua?.thangMua, 7);
+    assert.ok(pt.choMua?.balancesXau.slice(6).every((b) => b >= 0));
     assert.equal(pt.choMua?.verdict, 'consider');
   });
 });
@@ -127,15 +129,15 @@ describe('Đề xuất hành động', () => {
     assert.deepEqual(lich_de_danh(HO_SO_LINH, 6_000_000, 6), [500_000, 500_000, 500_000, 1_500_000, 3_000_000, 0]);
   });
 
-  it('Trả góp Vượt sức → kế hoạch để dành, mua cuối T6, nhắc để dành và nhắc mua', () => {
+  it('Trả góp Vượt sức → kế hoạch để dành, mua cuối tháng 7 (6/2027), nhắc để dành và nhắc mua', () => {
     const hd = de_xuat_hanh_dong(HO_SO_LINH, LAI_0_PHI_80K, pt, homNay, null);
     assert.equal(hd.type, 'saving_plan');
-    assert.equal(hd.plan?.buy_month, 6);
+    assert.equal(hd.plan?.buy_month, 7);
     assert.equal(hd.plan?.target_amount, 6_000_000);
     assert.equal(hd.plan?.start_date, '2026-12-01');
     // 5 tháng để dành + 1 nhắc mua
     assert.equal(hd.reminders.length, 6);
-    assert.deepEqual(hd.reminders.at(-1), { title: 'Mua Laptop bằng tiền mặt: 6.000.000 ₫', due_date: '2027-05-31' });
+    assert.deepEqual(hd.reminders.at(-1), { title: 'Mua Laptop bằng tiền mặt: 6.000.000 ₫', due_date: '2027-06-30' });
   });
 
   it('Có ngày trả nợ → thêm nhắc cho 4 kỳ điện thoại và 3 kỳ học phí', () => {

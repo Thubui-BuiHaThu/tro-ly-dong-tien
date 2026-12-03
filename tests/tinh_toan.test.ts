@@ -23,9 +23,10 @@ const lamTronNghin = (x: number) => Math.round(x / 1000) * 1000;
 const lamTron2 = (x: number) => Math.round(x * 100) / 100;
 
 describe('Kịch bản Linh: tiền còn lại cuối tháng (triệu đồng)', () => {
-  it('Không mua: 0,5 · 1,0 · 1,5 · 3,0 · 6,0 · 9,0', () => {
+  it('Không mua: 0,5 · 1,0 · 1,5 · 3,0 · 6,0 · 9,0, rồi mỗi tháng +3tr tới tháng 12', () => {
     const bang = du_bao(HO_SO_LINH);
-    assert.deepEqual(sangTrieu(bang.map((t) => t.balance)), [0.5, 1, 1.5, 3, 6, 9]);
+    assert.equal(bang.length, 12);
+    assert.deepEqual(sangTrieu(bang.map((t) => t.balance)), [0.5, 1, 1.5, 3, 6, 9, 12, 15, 18, 21, 24, 27]);
     // Khớp ví dụ GET /forecast trong plan
     assert.equal(bang[0].income, 10_000_000);
     assert.equal(bang[0].outflow, 9_500_000);
@@ -67,7 +68,9 @@ describe('Kịch bản Linh: tiền còn lại cuối tháng (triệu đồng)',
   for (const d of cacDong) {
     it(`${d.ten}: ${d.soDu.join(' · ')} → ${d.ketLuan}`, () => {
       const kq = mo_phong_mua(HO_SO_LINH, GIA_LAPTOP, d.phuongAn);
-      assert.deepEqual(sangTrieu(kq.balances), d.soDu);
+      // Bảng plan ghi 6 tháng đầu; dự báo nay dài 12 tháng.
+      assert.equal(kq.balances.length, 12);
+      assert.deepEqual(sangTrieu(kq.balances.slice(0, 6)), d.soDu);
       assert.equal(kq.verdict, d.ketLuan);
     });
   }
@@ -82,7 +85,7 @@ describe('Kịch bản Linh: tiền còn lại cuối tháng (triệu đồng)',
   it('Khớp ví dụ POST /chat: mỗi kỳ 2.180.000, tâm trạng 3 tháng đầu là báo động', () => {
     const kq = mo_phong_mua(HO_SO_LINH, GIA_LAPTOP, { cach: 'tra_gop_goc', soKy: 3, laiThang: 0.03 });
     assert.equal(kq.moiKy, 2_180_000);
-    assert.deepEqual(kq.balances, [-1_680_000, -3_360_000, -5_040_000, -3_540_000, -540_000, 2_460_000]);
+    assert.deepEqual(kq.balances.slice(0, 6), [-1_680_000, -3_360_000, -5_040_000, -3_540_000, -540_000, 2_460_000]);
     assert.deepEqual(kq.moods.slice(0, 3), ['alert', 'alert', 'alert']);
   });
 

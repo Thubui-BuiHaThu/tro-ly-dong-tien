@@ -4,6 +4,8 @@ import {
   type HoSo,
   type KetQuaMua,
   type ThangTamTrang,
+  NGUONG_AN_TOAN,
+  SO_THANG_DU_BAO,
   du_bao,
   lai_that,
   mo_phong_mua,
@@ -196,11 +198,17 @@ export function phan_tich(hoSo: HoSo, u: UuDai): PhanTich {
   };
 }
 
-/** Tháng sớm nhất (T1–T6) mua tiền mặt "Vừa sức"; nếu không có thì tháng "Căng" có biên dự phòng dày nhất. */
+/** Tháng sớm nhất (trong 12 tháng dự báo) mua tiền mặt "Vừa sức"; không có thì tháng "Căng" sớm nhất an toàn từ tháng mua; cuối cùng là tháng có biên dày nhất. */
 export function thang_cho_mua(hoSo: HoSo, gia: number): KetQuaMua | null {
-  const cacThang = [1, 2, 3, 4, 5, 6].map((m) => mo_phong_mua(hoSo, gia, { cach: 'cho_mua', thangMua: m }));
+  const cacThang = Array.from({ length: SO_THANG_DU_BAO }, (_, i) => mo_phong_mua(hoSo, gia, { cach: 'cho_mua', thangMua: i + 1 }));
   const vuaSuc = cacThang.find((k) => k.verdict === 'buy');
   if (vuaSuc) return vuaSuc;
+  // Không tháng nào Vừa sức (thường vì trường hợp xấu đã thiếu từ trước, không do món này): chọn tháng SỚM NHẤT mà từ tháng mua
+  // trở đi trường hợp thường còn ít nhất 1 triệu và trường hợp xấu không âm.
+  const anToanTuThangMua = cacThang.find(
+    (k) => k.verdict === 'consider' && k.balances.slice(k.thangMua - 1).every((b) => b >= NGUONG_AN_TOAN) && k.balancesXau.slice(k.thangMua - 1).every((b) => b >= 0),
+  );
+  if (anToanTuThangMua) return anToanTuThangMua;
   // Không tháng nào Vừa sức: chọn tháng Căng có số dư thấp nhất (từ tháng mua) cao nhất, tức biên dự phòng dày nhất.
   const thapNhat = (k: KetQuaMua) => Math.min(...k.balances.slice(k.thangMua - 1));
   const cang = cacThang.filter((k) => k.verdict === 'consider');

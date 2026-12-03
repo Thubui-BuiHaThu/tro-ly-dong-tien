@@ -1,7 +1,10 @@
 // Sức khỏe tài chính: cùng công thức và 4 mức với tam_trang trong tinh_toan.ts (chỉ đổi tên hiển thị).
 // Mọi con số ở đây do code tính; AI chỉ viết một câu "việc nên làm" từ số liệu này.
 import type { PhanTich } from './soi_uu_dai';
-import { type HoSo, type MucTamTrang, SO_THANG_DU_BAO, TAM_TRANG, type ThangTamTrang, noTrongThang, tam_trang } from './tinh_toan';
+import { SO_THANG, ten_thang, thang_ngoai_du_bao, thang_that } from './thang';
+import { type HoSo, type MucTamTrang, TAM_TRANG, type ThangTamTrang, noTrongThang, tam_trang } from './tinh_toan';
+
+export { ten_thang } from './thang';
 
 export const GHI_CHU_CHI_SO = 'Chỉ số tự đánh giá, không phải điểm tín dụng.';
 
@@ -15,8 +18,6 @@ const ngay1000 = (n: number) => {
   return r === 0 ? 0 : r;
 };
 const so2 = (x: number | null) => (x != null && Number.isFinite(x) ? (Math.round(x * 100) / 100).toLocaleString('vi-VN') : 'chưa đủ dữ liệu');
-/** Tháng trong 6 tháng dự báo thì "T4"; xa hơn thì "sau 6 tháng" (không nhắc tháng ngoài dự báo). */
-export const ten_thang = (thang: number) => (thang <= SO_THANG_DU_BAO ? `T${thang}` : `sau ${SO_THANG_DU_BAO} tháng`);
 /** So sánh tháng tệ: chỉ số null (chưa có chi sinh hoạt) xếp theo dấu của mức phù hợp. */
 const diem = (t: ThangTamTrang) => (t.chiSo !== null ? t.chiSo : t.mucPhuHopNgay >= 0 ? Infinity : -Infinity);
 
@@ -63,12 +64,12 @@ export function thang_bao_dong(hoSo: HoSo, pt: PhanTich): ThangBaoDong[] {
 }
 
 /** Một câu mô tả cho banner, ví dụ: "T1: còn 63.000đ/ngày (định tiêu 117.000đ/ngày), do trả góp Laptop 1.080.000đ cùng ...". */
-export function cau_bao_dong(b: ThangBaoDong, tenMon: string): string {
+export function cau_bao_dong(b: ThangBaoDong, tenMon: string, homNay: Date = new Date()): string {
   const conLai = b.thieuThang > 0 ? `thiếu ${tien(b.thieuThang)}/tháng` : `còn ${tien(ngay1000(b.mucSongNgay))}/ngày`;
   const noKhac = b.noKhac.length ? ` cùng ${b.noKhac.map((n) => `${n.ten} ${tien(n.soTien)}`).join(', ')}` : '';
   const truoc = b.daBaoDongTruoc ? ' Tháng này đã ở mức Báo động kể cả khi không mua.' : ` Nếu không mua: ${TAM_TRANG[b.mucTruoc].nhan}.`;
   const nguyenNhan = b.traGop > 0 ? `do trả góp ${tenMon || 'món này'} ${tien(b.traGop)}${noKhac}` : `do ${noKhac.slice(6) || 'các khoản chi cố định'}`;
-  return `T${b.thang}: ${conLai} (định tiêu ${tien(ngay1000(b.mucDinhTieuNgay))}/ngày), ${nguyenNhan}.${truoc}`;
+  return `${thang_that(b.thang, homNay)}: ${conLai} (định tiêu ${tien(ngay1000(b.mucDinhTieuNgay))}/ngày), ${nguyenNhan}.${truoc}`;
 }
 
 // ---------- (2) Thẻ sức khỏe tài chính ở đầu Tổng quan ----------
@@ -91,7 +92,7 @@ export type ThangTeNhat = {
   thangKhaHon: number | null;
 };
 
-/** Tháng có chỉ số thấp nhất trong 6 tháng (bằng nhau thì lấy tháng sớm hơn) và các con số giải thích vì sao. */
+/** Tháng có chỉ số thấp nhất trong 12 tháng (bằng nhau thì lấy tháng sớm hơn) và các con số giải thích vì sao. */
 export function thang_te_nhat(hoSo: HoSo): ThangTeNhat {
   const tt = tam_trang(hoSo);
   const te = tt.reduce((a, b) => (diem(b) < diem(a) ? b : a));
@@ -135,21 +136,40 @@ export function ly_do(t: ThangTeNhat): string {
   );
 }
 
+/** Phần chi lớn nhất trong tháng (để lời khuyên xét giảm chi sinh hoạt trước khi nó là phần lớn nhất). */
+export function phan_chi_lon_nhat(t: ThangTeNhat): 'chi sinh hoạt' | 'chi cố định' | 'trả nợ' {
+  const cac = [
+    { ten: 'chi sinh hoạt' as const, so: t.sinhHoat },
+    { ten: 'chi cố định' as const, so: t.chiCoDinh },
+    { ten: 'trả nợ' as const, so: t.traNo },
+  ];
+  return cac.reduce((a, b) => (b.so > a.so ? b : a)).ten;
+}
+
+/** Mức chi sinh hoạt tối đa mỗi ngày để tháng đó không thiếu (làm tròn XUỐNG nghìn); null nếu cắt hết sinh hoạt vẫn thiếu. */
+export function sinh_hoat_ngay_khong_thieu(t: ThangTeNhat): number | null {
+  if (t.thieuThang > 0) return null;
+  const r = Math.floor(t.mucSongNgay / 1000) * 1000;
+  return r === 0 ? 0 : r;
+}
+
 /**
  * Số liệu gửi AI: chỉ có chuỗi đã định dạng để AI chép đúng; code kiểm tra AI không thêm số lạ.
- * Không có số âm: phần thiếu ghi bằng shortfallPerMonth (số dương). Tháng ngoài 6 tháng ghi "sau 6 tháng".
+ * Không có số âm: phần thiếu ghi bằng số dương. Tháng là tháng thật ("12/2026"); ngoài 12 tháng ghi "sau 12 tháng".
  */
-export function so_lieu_suc_khoe(hoSo: HoSo) {
+export function so_lieu_suc_khoe(hoSo: HoSo, homNay: Date = new Date()) {
   const t = thang_te_nhat(hoSo);
   const duThang = t.thu - t.chiCoDinh - t.traNo - t.sinhHoat;
+  const ngayKhongThieu = duThang < 0 ? sinh_hoat_ngay_khong_thieu(t) : null;
   return {
-    worstMonth: `T${t.thang}`,
+    worstMonth: thang_that(t.thang, homNay),
     level: t.nhanMuc,
     // Thu không đủ trả chi cố định và nợ thì chỉ số âm: không đưa số âm cho AI, ghi "dưới 0".
     index: t.chiSo !== null && t.chiSo < 0 ? 'dưới 0' : so2(t.chiSo),
     income: tien(t.thu),
     fixedCosts: tien(t.chiCoDinh),
     debtPayments: tien(t.traNo),
+    livingCostsPerMonth: tien(t.sinhHoat),
     plannedLivingPerDay: tien(ngay1000(t.mucDinhTieuNgay)),
     /** Mức được tiêu mỗi ngày; null khi thu không đủ trả chi cố định và nợ (xem shortfallPerMonth). */
     affordablePerDay: t.thieuThang > 0 ? null : tien(ngay1000(t.mucSongNgay)),
@@ -158,36 +178,57 @@ export function so_lieu_suc_khoe(hoSo: HoSo) {
     /** Sau cả chi sinh hoạt: dư bao nhiêu (surplus) hoặc thiếu bao nhiêu (deficit) mỗi tháng. */
     surplusPerMonth: duThang > 0 ? tien(duThang) : null,
     deficitPerMonth: duThang < 0 ? tien(-duThang) : null,
-    debts: t.cacNo.map((n) => ({ name: n.ten, perMonth: tien(n.soTien), lastMonth: ten_thang(n.hetSauThang) })),
-    firstBetterMonth: t.thangKhaHon ? `T${t.thangKhaHon}` : null,
-    months: tam_trang(hoSo).map((m) => ({ month: `T${m.month}`, level: TAM_TRANG[m.muc].nhan })),
+    /** Phần chi lớn nhất của tháng tệ nhất. */
+    largestCost: phan_chi_lon_nhat(t),
+    /** Thiếu tiền mà giảm chi sinh hoạt xuống mức này mỗi ngày thì hết thiếu; null nếu không thiếu hoặc giảm sinh hoạt cũng không đủ. */
+    livingPerDayNoShortfall: ngayKhongThieu !== null ? tien(ngayKhongThieu) : null,
+    debts: t.cacNo.map((n) => ({ name: n.ten, perMonth: tien(n.soTien), lastMonth: ten_thang(n.hetSauThang, homNay) })),
+    firstBetterMonth: t.thangKhaHon ? thang_that(t.thangKhaHon, homNay) : null,
+    months: tam_trang(hoSo).map((m) => ({ month: thang_that(m.month, homNay), level: TAM_TRANG[m.muc].nhan })),
   };
 }
 
-/** Việc nên làm do code viết, dùng khi AI không trả lời được hoặc viết sai số. Không có số âm. */
-export function viec_nen_lam_du_phong(t: ThangTeNhat): string {
+/**
+ * Việc nên làm do code viết, dùng khi AI không trả lời được hoặc viết sai số. Không có số âm.
+ * Thiếu tiền: nếu chi sinh hoạt là phần chi lớn nhất thì gợi ý giảm sinh hoạt trước (nêu mức mỗi ngày để không thiếu),
+ * rồi mới đến tăng thu, giãn nợ, hoãn mua.
+ */
+export function viec_nen_lam_du_phong(t: ThangTeNhat, homNay: Date = new Date()): string {
+  const T = thang_that(t.thang, homNay);
   const duThang = t.thu - t.chiCoDinh - t.traNo - t.sinhHoat;
+  const khac = 'tăng thu, xin giãn kỳ trả nợ, hoặc hoãn khoản mua sắm mới';
   if (t.thieuThang > 0 || duThang < 0) {
-    const thieu = t.thieuThang > 0 ? t.thieuThang : -duThang;
-    return `T${t.thang} đang thiếu ${tien(thieu)}/tháng: tìm cách tăng thu, xin giãn kỳ trả nợ, hoặc hoãn khoản mua sắm mới.`;
+    const thieu = tien(Math.max(t.thieuThang, -duThang));
+    const ngay = sinh_hoat_ngay_khong_thieu(t);
+    if (ngay === null) {
+      return `${T} đang thiếu ${thieu}/tháng; riêng chi cố định và trả nợ đã vượt thu ${tien(t.thieuThang)}, nên giảm chi sinh hoạt chưa đủ: ${khac}.`;
+    }
+    if (phan_chi_lon_nhat(t) === 'chi sinh hoạt') {
+      return (
+        `${T} đang thiếu ${thieu}/tháng, phần chi lớn nhất là chi sinh hoạt ${tien(t.sinhHoat)}: giảm chi sinh hoạt xuống ` +
+        `${tien(ngay)}/ngày (đang định ${tien(ngay1000(t.mucDinhTieuNgay))}/ngày) thì không thiếu. Chưa giảm được thì ${khac}.`
+      );
+    }
+    return `${T} đang thiếu ${thieu}/tháng, phần chi lớn nhất là ${phan_chi_lon_nhat(t)}: ${khac}; hoặc giữ chi sinh hoạt dưới ${tien(ngay)}/ngày thì không thiếu.`;
   }
   if (t.muc === 'comfortable' || t.muc === 'ok') {
-    return `Giữ chi sinh hoạt T${t.thang} quanh ${tien(ngay1000(t.mucSongNgay))}/ngày và để dành phần dư.`;
+    return `Giữ chi sinh hoạt ${T} quanh ${tien(ngay1000(t.mucSongNgay))}/ngày và để dành phần dư.`;
   }
   const no = t.cacNo[0];
   if (no) {
-    return `Trong T${t.thang}, giữ chi sinh hoạt dưới ${tien(ngay1000(t.mucSongNgay))}/ngày và chưa nhận thêm khoản trả góp nào cho tới khi ${no.ten} trả xong (${ten_thang(no.hetSauThang)}).`;
+    return `Trong ${T}, giữ chi sinh hoạt dưới ${tien(ngay1000(t.mucSongNgay))}/ngày và chưa nhận thêm khoản trả góp nào cho tới khi ${no.ten} trả xong (${ten_thang(no.hetSauThang, homNay)}).`;
   }
-  return `Trong T${t.thang}, giữ chi sinh hoạt dưới ${tien(ngay1000(t.mucSongNgay))}/ngày.`;
+  return `Trong ${T}, giữ chi sinh hoạt dưới ${tien(ngay1000(t.mucSongNgay))}/ngày.`;
 }
 
-/** Lời khuyên AI có số tiền âm hoặc nhắc tháng ngoài 6 tháng dự báo không (thì bỏ, dùng câu của code). */
-export function loi_khuyen_sai(cau: string): string | null {
+/** Lời khuyên AI có số tiền âm, "T13" trở lên, hoặc tháng thật ngoài 12 tháng dự báo không (thì bỏ, dùng câu của code). */
+export function loi_khuyen_sai(cau: string, homNay: Date = new Date()): string | null {
   if (/[-−]\s?\d/.test(cau)) return 'có số âm';
-  const m = cau.match(/\bT(\d+)\b|tháng (\d+)\b/gi) ?? [];
-  for (const x of m) {
-    const so = Number(x.replace(/\D/g, ''));
-    if (so > SO_THANG_DU_BAO) return `nhắc tháng ${so} ngoài 6 tháng dự báo`;
+  for (const x of cau.match(/(?<![\p{L}\p{N}])T(\d+)(?![\p{L}\p{N}])/gu) ?? []) {
+    const so = Number(x.slice(1));
+    if (so > SO_THANG) return `nhắc tháng ${so} ngoài 12 tháng dự báo`;
   }
+  const ngoai = thang_ngoai_du_bao(cau, homNay);
+  if (ngoai) return `nhắc tháng ${ngoai} ngoài 12 tháng dự báo`;
   return null;
 }

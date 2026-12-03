@@ -25,7 +25,7 @@ export function ManDau({ onVao, onMoOps, onMoDev, loiTai }: { onVao: () => void;
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={styles.logo}>🛡️</Text>
       <Text style={styles.ten}>MeMe FinGuard</Text>
-      <Text style={styles.slogan}>Soi ưu đãi trả góp, xem lãi thật và dòng tiền 6 tháng trước khi xuống tiền.</Text>
+      <Text style={styles.slogan}>Soi ưu đãi trả góp, xem lãi thật và dòng tiền 12 tháng trước khi xuống tiền.</Text>
 
       <View style={styles.card}>
         <Text style={styles.y}>• Dán quảng cáo hoặc chụp ảnh: app tính lãi thật theo năm và tìm dấu hiệu lừa đảo.</Text>

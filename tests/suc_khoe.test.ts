@@ -54,8 +54,8 @@ describe('Banner Báo động khi soi ưu đãi', () => {
     assert.equal(bd[0].traGop, 2_000_000);
     assert.equal(bd[0].daBaoDongTruoc, false);
     assert.equal(
-      cau_bao_dong(bd[0], 'Laptop'),
-      'T1: còn 67.000đ/ngày (định tiêu 117.000đ/ngày), do trả góp Laptop 2.000.000đ cùng Điện thoại trả sau 1.500.000đ, Khóa tiếng Anh trả góp 1.000.000đ. Nếu không mua: Ổn.',
+      cau_bao_dong(bd[0], 'Laptop', new Date(2026, 11, 3)),
+      '12/2026: còn 67.000đ/ngày (định tiêu 117.000đ/ngày), do trả góp Laptop 2.000.000đ cùng Điện thoại trả sau 1.500.000đ, Khóa tiếng Anh trả góp 1.000.000đ. Nếu không mua: Ổn.',
     );
   });
 

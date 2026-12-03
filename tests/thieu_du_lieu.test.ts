@@ -126,7 +126,7 @@ describe('Chỉ có nợ (không thu nhập, không chi sinh hoạt)', () => {
   it('Khoản nợ chỉ trừ đúng 3 kỳ còn lại', () => {
     assert.deepEqual(
       du_bao(CHI_NO).map((t) => t.balance),
-      [-1_500_000, -3_000_000, -4_500_000, -4_500_000, -4_500_000, -4_500_000],
+      [-1_500_000, -3_000_000, ...Array<number>(10).fill(-4_500_000)],
     );
   });
   it('Chat soi ưu đãi vẫn chạy: lãi thật + dấu hiệu, không kết luận, nói rõ thiếu gì', () => {
@@ -154,26 +154,33 @@ describe('Số dư âm', () => {
     assert.equal(sl.deficitPerMonth, '3.000.000đ');
     assert.doesNotMatch(JSON.stringify(sl), /[-−]\d/);
   });
-  it('Lời khuyên: số tiền thiếu + tăng thu, giãn nợ hoặc hoãn mua; không số âm', () => {
-    const cau = viec_nen_lam_du_phong(t);
-    assert.match(cau, /thiếu 1\.000\.000đ\/tháng/);
+  it('Lời khuyên: tổng số thiếu, phần cố định + nợ vượt thu, rồi tăng thu, giãn nợ hoặc hoãn mua; không số âm', () => {
+    const cau = viec_nen_lam_du_phong(t, HOM_NAY);
+    assert.match(cau, /^12\/2026 đang thiếu 3\.000\.000đ\/tháng/);
+    assert.match(cau, /vượt thu 1\.000\.000đ/);
+    assert.match(cau, /giảm chi sinh hoạt chưa đủ/);
     assert.match(cau, /tăng thu/);
     assert.match(cau, /giãn/);
     assert.match(cau, /hoãn/);
-    assert.equal(loi_khuyen_sai(cau), null);
+    assert.equal(loi_khuyen_sai(cau, HOM_NAY), null);
   });
-  it('Bộ lọc loại lời khuyên AI có số âm hoặc tháng ngoài 6 tháng', () => {
-    assert.ok(loi_khuyen_sai('Cắt chi sinh hoạt về -50.000đ/ngày'));
-    assert.ok(loi_khuyen_sai('Cắt chi sinh hoạt về −50.000đ'));
-    assert.ok(loi_khuyen_sai('Chờ tới T10 mới trả xong'));
-    assert.ok(loi_khuyen_sai('Đến tháng 9 là ổn'));
-    assert.equal(loi_khuyen_sai('T3 đang thiếu 1.000.000đ/tháng, hoãn khoản mua tới sau 6 tháng.'), null);
+  it('Bộ lọc loại lời khuyên AI có số âm hoặc tháng ngoài 12 tháng', () => {
+    assert.ok(loi_khuyen_sai('Cắt chi sinh hoạt về -50.000đ/ngày', HOM_NAY));
+    assert.ok(loi_khuyen_sai('Cắt chi sinh hoạt về −50.000đ', HOM_NAY));
+    assert.ok(loi_khuyen_sai('Chờ tới T13 mới trả xong', HOM_NAY));
+    assert.ok(loi_khuyen_sai('Đến 1/2028 là ổn', HOM_NAY));
+    assert.ok(loi_khuyen_sai('Hồi 11/2026 đã thiếu', HOM_NAY));
+    assert.equal(loi_khuyen_sai('2/2027 đang thiếu 1.000.000đ/tháng, hoãn khoản mua tới sau 12 tháng.', HOM_NAY), null);
+    assert.equal(loi_khuyen_sai('Tới 11/2027 là trả xong.', HOM_NAY), null);
   });
-  it('Tháng ngoài 6 tháng dự báo ghi "sau 6 tháng"', () => {
-    assert.equal(ten_thang(4), 'T4');
-    assert.equal(ten_thang(10), 'sau 6 tháng');
-    const dai: HoSo = { ...HO_SO_LINH, no: [{ name: 'Vay xe', monthlyPayment: 500_000, monthsLeft: 12 }] };
-    assert.ok(so_lieu_suc_khoe(dai).debts.every((d) => /^T[1-6]$|^sau 6 tháng$/.test(d.lastMonth)));
+  it('Tháng ngoài 12 tháng dự báo ghi "sau 12 tháng"; trong dự báo ghi tháng thật', () => {
+    assert.equal(ten_thang(4, HOM_NAY), '3/2027');
+    assert.equal(ten_thang(12, HOM_NAY), '11/2027');
+    assert.equal(ten_thang(13, HOM_NAY), 'sau 12 tháng');
+    const dai: HoSo = { ...HO_SO_LINH, no: [{ name: 'Vay xe', monthlyPayment: 500_000, monthsLeft: 15 }] };
+    const debts = so_lieu_suc_khoe(dai, HOM_NAY).debts;
+    assert.ok(debts.every((d) => /^\d{1,2}\/\d{4}$|^sau 12 tháng$/.test(d.lastMonth)));
+    assert.ok(debts.some((d) => d.lastMonth === 'sau 12 tháng'));
   });
   it('Lý do kết luận không có số âm', () => {
     const lyDo = ly_do_ket_luan(du_bao(SO_DU_AM).map((x) => x.balance), 1);
@@ -197,7 +204,7 @@ describe('Biên an toàn 15% và nhãn mới', () => {
   it('API trả nhãn Vừa sức / Căng / Vượt sức và dòng tham khảo', () => {
     const kq = ket_qua_quet(laptop, doc_dong_tien({ monthlyIncome: 10_000_000, monthlyFixedCosts: 3_000_000, monthlyLivingCosts: 3_500_000 }));
     assert.ok(['Vừa sức', 'Căng', 'Vượt sức'].includes(String(kq.verdict?.label)));
-    assert.equal(kq.verdict?.balancesEndWorstCase.length, 6);
+    assert.equal(kq.verdict?.balancesEndWorstCase.length, 12);
     assert.ok(kq.notes.includes('Thông tin tham khảo, không phải tư vấn tài chính.'));
   });
 });

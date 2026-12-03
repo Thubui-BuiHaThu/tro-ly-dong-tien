@@ -61,7 +61,7 @@ const BODY: [string, string, string][] = [
   ['cashflow.monthlyIncome', 'số (đồng)', 'Thu nhập mỗi tháng.'],
   ['cashflow.monthlyFixedCosts', 'số (đồng)', 'Chi cố định mỗi tháng (nhà, điện nước, đi lại...).'],
   ['cashflow.monthlyLivingCosts', 'số (đồng)', 'Chi sinh hoạt định tiêu mỗi tháng.'],
-  ['cashflow.startingBalance', 'số (đồng), tuỳ chọn', 'Số dư hiện có, mặc định 0.'],
+  ['cashflow.startingBalance', 'số (đồng), tuỳ chọn', 'Số dư hiện có (số dư đầu kỳ của dự báo), mặc định 0 (tính từ 0đ).'],
   ['cashflow.debts[]', 'mảng, tuỳ chọn', 'Tối đa 20 khoản: { name?, monthlyPayment, monthsLeft (1–120) }.'],
 ];
 
@@ -73,7 +73,7 @@ const TRA_VE: [string, string][] = [
   ['redFlags, domains', 'Dấu hiệu lừa đảo (đòi phí trước, hỏi OTP/mật khẩu, link lạ, khác) và tên miền trong nội dung.'],
   ['fraudRisk', 'Nguy cơ lừa đảo, theo dấu hiệu: thap / trung_binh / cao, điểm, kiểu lừa đảo nghi ngờ và các tín hiệu đã cộng điểm.'],
   ['borrowingCost', 'Chi phí vay, theo lãi năm thật: dưới 10% thap, 10–20% trung_binh, trên 20% cao (ngưỡng do đội MeMe FinGuard đặt). null nếu chưa tính được lãi.'],
-  ['verdict', 'Chỉ khi gửi cashflow có thu nhập và chi sinh hoạt: code buy / consider / not_yet, label Vừa sức / Căng / Vượt sức, số dư cuối 6 tháng (balancesEnd) và trường hợp xấu (balancesEndWorstCase: chi sinh hoạt +15%, giả định của đội; buy chỉ khi trường hợp xấu không tháng nào âm), tháng âm, sức khỏe tài chính từng tháng, tháng rơi vào Báo động, phương án chờ mua trả thẳng.'],
+  ['verdict', 'Chỉ khi gửi cashflow có thu nhập và chi sinh hoạt: code buy / consider / not_yet, label Vừa sức / Căng / Vượt sức, dự báo 12 tháng: monthLabels (tháng thật, phần tử đầu là tháng hiện tại, ví dụ "12/2026"), số dư cuối tháng (balancesEnd) và trường hợp xấu (balancesEndWorstCase: chi sinh hoạt +15%, giả định của đội; buy chỉ khi trường hợp xấu không tháng nào âm), tháng âm (negativeMonths, số thứ tự 1–12), shortfalls (tháng thiếu tiền: thisMonth là phần thiếu thêm trong tháng, cumulative là tổng thiếu cộng dồn, đều là số dương), sức khỏe tài chính từng tháng (kèm label tháng thật), tháng rơi vào Báo động, phương án chờ mua trả thẳng (kèm monthLabel). Dự báo càng xa càng kém chính xác.'],
   ['notes', 'Ghi chú cho bên tích hợp.'],
 ];
 
@@ -213,6 +213,9 @@ hienDong('Chi phí vay', kq.borrowingCost?.label);  // tách riêng với nguy c
           • API không lưu nội dung, ảnh hay dòng tiền gửi lên; chỉ lưu thời điểm gọi và mã băm của key để đếm giới hạn mỗi phút.
         </Text>
         <Text style={styles.p}>• Nội dung được gửi tới Gemini (Google) để đọc. Đừng gửi số tài khoản, mật khẩu hay mã OTP thật.</Text>
+        <Text style={styles.p}>
+          • Dự báo 12 tháng; dự báo càng xa càng kém chính xác.
+        </Text>
         <Text style={styles.p}>
           • Thông tin tham khảo, không phải tư vấn tài chính. Sức khỏe tài chính là chỉ số tự đánh giá, không phải điểm tín dụng.
         </Text>

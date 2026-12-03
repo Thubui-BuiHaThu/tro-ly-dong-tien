@@ -1,11 +1,16 @@
 // Phần tính toán của MeMe FinGuard: TypeScript thuần, không phụ thuộc React hay Expo.
 // Quy tắc lấy từ plan.pdf (mục "Quy tắc tính" và "Tâm trạng tài chính"); các ngưỡng là giả định của đội.
-// Tháng đánh số từ 1 (T1 = tháng đầu tiên của dự báo).
+// Tháng đánh số từ 1 (tháng 1 của dự báo = tháng này); hiển thị bằng tháng thật qua src/thang.ts.
+import { SO_THANG, thang_that } from './thang';
+
+export { GHI_CHU_DU_BAO_XA } from './thang';
 
 export type LoaiKhoan = 'income' | 'fixed' | 'living' | 'one_off';
 
 /** Một dòng thu/chi. amount có dấu: dương là tiền vào, âm là tiền ra (giống bảng trong plan). */
 export type Khoan = {
+  /** id dòng trong database (có khi đọc từ Supabase), dùng để sửa / xóa. */
+  id?: number;
   type: LoaiKhoan;
   name: string;
   amount: number;
@@ -17,6 +22,8 @@ export type Khoan = {
 
 /** Một khoản nợ trả theo tháng. monthlyPayment là số dương. */
 export type No = {
+  /** id dòng trong database (có khi đọc từ Supabase), dùng để sửa / xóa. */
+  id?: number;
   name: string;
   monthlyPayment: number;
   monthsLeft: number;
@@ -32,7 +39,8 @@ export type HoSo = {
   no: No[];
 };
 
-export const SO_THANG_DU_BAO = 6;
+/** Dự báo 12 tháng (trước đây 6). */
+export const SO_THANG_DU_BAO = SO_THANG;
 
 const coHieuLuc = (thang: number, tu = 1, den = Infinity) => thang >= tu && thang <= den;
 
@@ -53,7 +61,7 @@ function tongNo(hoSo: HoSo, thang: number): number {
   return hoSo.no.reduce((s, n) => s + noTrongThang(n, thang), 0);
 }
 
-// ---------- du_bao: số dư 6 tháng ----------
+// ---------- du_bao: số dư 12 tháng ----------
 
 export type ThangDuBao = {
   month: number;
@@ -104,6 +112,16 @@ export function du_bao(hoSo: HoSo, soThang = SO_THANG_DU_BAO): ThangDuBao[] {
     ketQua.push({ month: thang, income: vao, outflow: ra, balance: soDu });
   }
   return ketQua;
+}
+
+/**
+ * Số dư âm hiển thị "Thiếu X (cộng dồn Y)": X là phần thiếu của riêng tháng đó (chi vượt thu = số dư giảm),
+ * Y là tổng thiếu tới cuối tháng. Không âm thì null. `truoc` là số dư cuối tháng trước (tháng đầu: số dư đầu kỳ).
+ */
+export function thieu_cong_don(soDu: number, truoc: number): { thieuThang: number; congDon: number } | null {
+  if (soDu >= 0) return null;
+  // Phần thiếu mới của tháng này (tháng trước còn dương thì chỉ tính phần xuống dưới 0).
+  return { thieuThang: Math.min(Math.max(0, truoc - soDu), -soDu), congDon: -soDu };
 }
 
 // ---------- tam_trang: chỉ số và 4 mức ----------
@@ -229,12 +247,13 @@ const tienNgan = (x: number) => `${Math.round(x).toLocaleString('vi-VN').replace
  * Lý do của kết luận, do code viết (AI chỉ nhắc lại): tháng thiếu tiền, tháng còn dưới 1 triệu từ tháng mua,
  * hoặc trường hợp xấu (chi sinh hoạt +15%) bị thiếu. Không bao giờ viết số tiền âm.
  */
-export function ly_do_ket_luan(balances: number[], thangMua: number, balancesXau: number[] = balances): string {
-  const am = balances.flatMap((b, i) => (b < 0 ? [`T${i + 1} (thiếu ${tienNgan(-b)})`] : []));
+export function ly_do_ket_luan(balances: number[], thangMua: number, balancesXau: number[] = balances, homNay: Date = new Date()): string {
+  const T = (i: number) => thang_that(i + 1, homNay);
+  const am = balances.flatMap((b, i) => (b < 0 ? [`${T(i)} (thiếu ${tienNgan(-b)})`] : []));
   if (am.length) return `Tiền không đủ ở ${am.join(', ')}.`;
-  const mong = balances.flatMap((b, i) => (i + 1 >= thangMua && b < NGUONG_AN_TOAN ? [`T${i + 1} (còn ${tienNgan(b)})`] : []));
+  const mong = balances.flatMap((b, i) => (i + 1 >= thangMua && b < NGUONG_AN_TOAN ? [`${T(i)} (còn ${tienNgan(b)})`] : []));
   if (mong.length) return `Không thiếu, nhưng cuối ${mong.join(', ')} còn dưới ${tienNgan(NGUONG_AN_TOAN)} để dự phòng.`;
-  const xau = balancesXau.flatMap((b, i) => (b < 0 ? [`T${i + 1} (thiếu ${tienNgan(-b)})`] : []));
+  const xau = balancesXau.flatMap((b, i) => (b < 0 ? [`${T(i)} (thiếu ${tienNgan(-b)})`] : []));
   if (xau.length) return `Trường hợp thường vẫn đủ, nhưng nếu chi sinh hoạt tăng 15% thì thiếu ở ${xau.join(', ')}.`;
   return `Từ tháng mua trở đi, cuối tháng nào cũng còn ít nhất ${tienNgan(NGUONG_AN_TOAN)}, kể cả khi chi sinh hoạt tăng 15%.`;
 }

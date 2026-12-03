@@ -1,7 +1,9 @@
 // Trợ lý chat: các công cụ AI được gọi (theo plan-moi, không có doi_ke_hoach) và code chạy chúng.
 // AI chỉ chọn công cụ và điền tham số; mọi con số đều do code ở đây tính.
 // Công cụ "cần duyệt" (luu_khoan, tao_ke_hoach, tao_nhac_no) KHÔNG lưu gì: chỉ trả đề xuất để app hiện thẻ.
+import { formatCacSoDu, formatSoDu } from './format';
 import { GHI_CHU_CHI_PHI_VAY, hai_nhan } from './ops';
+import { thang_that } from './thang';
 import {
   type HanhDong,
   type UuDai,
@@ -14,11 +16,14 @@ import {
   thang_cho_mua,
 } from './soi_uu_dai';
 import {
+  GHI_CHU_DU_BAO_XA,
   type HoSo,
+  type KetQuaMua,
   type Khoan,
   type No,
   type PhuongAnMua,
   NHAN_KET_LUAN,
+  SO_THANG_DU_BAO,
   TAM_TRANG,
   du_bao,
   mo_phong_mua,
@@ -112,15 +117,17 @@ export function dong_db(k: KhoanCho): { bang: 'cashflows' | 'debts'; row: Record
 /** Ghép dữ liệu mẫu với các dòng người dùng đã lưu trong database. */
 export function ho_so_tu_db(
   goc: HoSo,
-  cashflows: { type: string; name: string; amount: number; start_month: number; end_month: number | null }[],
-  debts: { name: string; monthly_payment: number; months_left: number; due_day: number | null }[],
+  cashflows: { id?: number; type: string; name: string; amount: number; start_month: number; end_month: number | null }[],
+  debts: { id?: number; name: string; monthly_payment: number; months_left: number; due_day: number | null }[],
+  soDuDau: number = goc.soDuDau,
 ): HoSo {
   return {
-    soDuDau: goc.soDuDau,
+    soDuDau,
     khoan: [
       ...goc.khoan,
       ...cashflows.map(
         (c): Khoan => ({
+          ...(c.id !== undefined ? { id: Number(c.id) } : {}),
           type: c.type as Khoan['type'],
           name: c.name,
           amount: Number(c.amount),
@@ -133,6 +140,7 @@ export function ho_so_tu_db(
       ...goc.no,
       ...debts.map(
         (d): No => ({
+          ...(d.id !== undefined ? { id: Number(d.id) } : {}),
           name: d.name,
           monthlyPayment: Number(d.monthly_payment),
           monthsLeft: d.months_left,
@@ -180,7 +188,7 @@ export const CONG_CU = [
   {
     type: 'function',
     name: 'du_bao',
-    description: 'Tính số dư cuối tháng của người dùng trong 6 tháng tới (T1 là tháng này), kèm thu và chi từng tháng.',
+    description: 'Tính số dư cuối tháng của người dùng trong 12 tháng tới (tháng đầu là tháng này; kết quả ghi tháng thật như "12/2026"), kèm thu và chi từng tháng.',
     parameters: { type: 'object', properties: {}, required: [] },
   },
   {
@@ -194,7 +202,7 @@ export const CONG_CU = [
     name: 'mo_phong_mua',
     description:
       'CHỈ dùng khi người dùng HỎI có nên mua / mua được không (món chưa mua). Khoản trả góp người dùng ĐANG trả thì dùng luu_khoan, không dùng công cụ này. ' +
-      'Mô phỏng một cách mua trên dòng tiền 6 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Vừa sức / Căng / Vượt sức. ' +
+      'Mô phỏng một cách mua trên dòng tiền 12 tháng, trả về số dư từng tháng, tháng âm, sức khỏe tài chính và kết luận Vừa sức / Căng / Vượt sức. ' +
       'cach: mua_ngay (tiền mặt tháng 1), tra_gop (trả góp), cho_mua (để dành rồi mua tiền mặt cuối thang_mua). ' +
       'Trả góp có lãi: cach_tinh_lai = goc_ban_dau hoặc du_no_giam_dan CHỈ KHI người dùng đã nói rõ; chưa nói thì để chua_ro.',
     parameters: {
@@ -210,7 +218,7 @@ export const CONG_CU = [
         },
         so_ky: { ...SO_NGUYEN, description: 'Số kỳ trả góp (tháng); bắt buộc khi trả góp' },
         lai_thang_phan_tram: { ...SO, description: 'Lãi mỗi tháng, đơn vị %; bắt buộc khi trả góp (0 nếu lãi 0%)' },
-        thang_mua: { ...SO_NGUYEN, description: 'Tháng mua khi cach = cho_mua (1–6)' },
+        thang_mua: { ...SO_NGUYEN, description: 'Tháng mua khi cach = cho_mua (1–12; 1 = tháng này, tính theo tháng thật người dùng nói)' },
       },
       required: ['gia', 'cach'],
     },
@@ -300,20 +308,29 @@ export type KetQuaCongCu = {
 
 const tron = (x: number) => Math.round(x);
 
-/** Liệt kê sẵn tháng âm và tháng căng/báo động để AI không phải tự đọc dãy số. */
-export function cac_thang_xau(balances: number[], moods: (keyof typeof TAM_TRANG)[]) {
+/**
+ * Liệt kê sẵn tháng thiếu tiền và tháng căng/báo động (tháng thật, ví dụ "12/2026") để AI không phải tự đọc dãy số,
+ * kèm số dư từng tháng đã định dạng ("Thiếu X (cộng dồn Y)" thay cho số âm).
+ */
+export function cac_thang_xau(balances: number[], moods: (keyof typeof TAM_TRANG)[], soDuDau = 0, homNay: Date = new Date()) {
+  const hienThi = formatCacSoDu(balances, soDuDau);
   return {
-    negativeMonths: balances.flatMap((b, i) => (b < 0 ? [i + 1] : [])),
-    tightOrAlertMonths: moods.flatMap((m, i) => (m === 'tight' || m === 'alert' ? [i + 1] : [])),
+    negativeMonths: balances.flatMap((b, i) => (b < 0 ? [thang_that(i + 1, homNay)] : [])),
+    tightOrAlertMonths: moods.flatMap((m, i) => (m === 'tight' || m === 'alert' ? [thang_that(i + 1, homNay)] : [])),
+    balancesByMonth: balances.map((_, i) => ({ month: thang_that(i + 1, homNay), balanceEnd: hienThi[i] })),
   };
 }
+
+/** Phương án chờ mua: tháng thật để AI nói đúng. */
+const cho_mua_ket_qua = (cho: KetQuaMua | null, homNay: Date) =>
+  cho ? { buyAtEndOfMonth: cho.thangMua, buyAtEndOfMonthLabel: thang_that(cho.thangMua, homNay), verdict: NHAN_KET_LUAN[cho.verdict] } : null;
 const nhanMuc = (m: keyof typeof TAM_TRANG) => TAM_TRANG[m].nhan;
 
 function phuong_an(a: Record<string, unknown>): PhuongAnMua {
   const cach = a.cach;
   if (cach === 'mua_ngay') return { cach: 'mua_ngay' };
   if (cach === 'cho_mua') {
-    if (!soNguyen(a.thang_mua, 1, 6)) throw new LoiCongCu('Chờ mua cần thang_mua từ 1 đến 6.');
+    if (!soNguyen(a.thang_mua, 1, SO_THANG_DU_BAO)) throw new LoiCongCu(`Chờ mua cần thang_mua từ 1 đến ${SO_THANG_DU_BAO}.`);
     return { cach: 'cho_mua', thangMua: a.thang_mua as number };
   }
   if (cach === 'tra_gop') {
@@ -348,7 +365,14 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
     case 'du_bao':
       return {
         result: {
-          months: du_bao(hoSo).map((t) => ({ month: t.month, income: tron(t.income), outflow: tron(t.outflow), balanceEnd: tron(t.balance) })),
+          months: du_bao(hoSo).map((t, i, ds) => ({
+            month: thang_that(t.month, homNay),
+            income: tron(t.income),
+            outflow: tron(t.outflow),
+            balanceEnd: formatSoDu(t.balance, i === 0 ? hoSo.soDuDau : ds[i - 1].balance),
+          })),
+          startingBalance: tron(hoSo.soDuDau),
+          note: GHI_CHU_DU_BAO_XA,
         },
       };
 
@@ -356,8 +380,8 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: {
           months: tam_trang(hoSo).map((t) => ({
-            month: t.month,
-            dailyBudget: Math.round(t.mucPhuHopNgay / 1000) * 1000,
+            month: thang_that(t.month, homNay),
+            dailyBudget: t.thieuThang > 0 ? null : Math.round(t.mucPhuHopNgay / 1000) * 1000,
             index: t.chiSo === null ? null : Math.round(t.chiSo * 100) / 100,
             shortfallPerMonth: t.thieuThang > 0 ? tron(t.thieuThang) : null,
             mood: nhanMuc(t.muc),
@@ -373,16 +397,17 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: {
           verdict: NHAN_KET_LUAN[kq.verdict],
-          verdictReason: ly_do_ket_luan(kq.balances, kq.thangMua, kq.balancesXau),
+          verdictReason: ly_do_ket_luan(kq.balances, kq.thangMua, kq.balancesXau, homNay),
           paymentEachMonth: tron(kq.moiKy),
           months: kq.soKy,
           totalExtraCost: tron(kq.tongLai),
           balancesEnd: kq.balances.map(tron),
           balancesEndWorstCase: kq.balancesXau.map(tron),
           worstCaseNote: GHI_CHU_BIEN_AN_TOAN,
-          ...cac_thang_xau(kq.balances, kq.moods),
+          ...cac_thang_xau(kq.balances, kq.moods, hoSo.soDuDau, homNay),
           moods: kq.moods.map(nhanMuc),
-          waitAndPayCash: cho ? { buyAtEndOfMonth: cho.thangMua, verdict: NHAN_KET_LUAN[cho.verdict] } : null,
+          waitAndPayCash: cho_mua_ket_qua(cho, homNay),
+          note: GHI_CHU_DU_BAO_XA,
         },
         simulation: { verdict: NHAN_KET_LUAN[kq.verdict], balances: kq.balances.map(tron), balancesXau: kq.balancesXau.map(tron), moods: kq.moods.map(nhanMuc) },
       };
@@ -435,13 +460,14 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       return {
         result: {
           verdict: NHAN_KET_LUAN[pt.ketQua.verdict],
-          verdictReason: ly_do_ket_luan(pt.ketQua.balances, pt.ketQua.thangMua, pt.ketQua.balancesXau),
+          verdictReason: ly_do_ket_luan(pt.ketQua.balances, pt.ketQua.thangMua, pt.ketQua.balancesXau, homNay),
           balancesEnd: pt.ketQua.balances.map(tron),
           balancesEndWorstCase: pt.ketQua.balancesXau.map(tron),
           worstCaseNote: GHI_CHU_BIEN_AN_TOAN,
-          ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
+          ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc), hoSo.soDuDau, homNay),
           moods: pt.tamTrang.map((t) => nhanMuc(t.muc)),
-          waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, verdict: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
+          waitAndPayCash: cho_mua_ket_qua(pt.choMua, homNay),
+          note: GHI_CHU_DU_BAO_XA,
           ...chiPhi,
         },
         simulation: { verdict: NHAN_KET_LUAN[pt.ketQua.verdict], balances: pt.ketQua.balances.map(tron), balancesXau: pt.ketQua.balancesXau.map(tron), moods: pt.tamTrang.map((t) => nhanMuc(t.muc)) },
@@ -463,7 +489,7 @@ export function chay_cong_cu(ten: string, args: unknown, hoSo: HoSo, homNay: Dat
       const tenMon = typeof a.ten === 'string' && a.ten.trim() ? a.ten.trim().slice(0, 60) : 'món đồ';
       const cho = thang_cho_mua(hoSo, a.gia as number);
       if (!cho) {
-        return { result: { status: 'khong_kip', note: 'Trong 6 tháng tới chưa có tháng nào mua tiền mặt mà không bị âm.' } };
+        return { result: { status: 'khong_kip', note: 'Trong 12 tháng tới chưa có tháng nào mua tiền mặt mà không bị âm.' } };
       }
       const hd = ke_hoach_de_danh(hoSo, tenMon, a.gia as number, cho.thangMua, homNay);
       return {

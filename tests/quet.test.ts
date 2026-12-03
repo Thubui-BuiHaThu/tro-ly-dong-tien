@@ -98,10 +98,15 @@ describe('Lỗi từ lần chạy 30 mẫu', () => {
     assert.equal(co_ngu_canh_vay('Chuyển phí bảo hiểm 2.000.000đ trước để được giải ngân'), true);
     assert.equal(co_ngu_canh_vay('Hỗ trợ vay 10tr, đóng trước phí hồ sơ 500k'), true);
   });
-  it('Lý do kết luận do code viết: tai nghe 500k của Linh là Căng vì T1 còn 0đ', () => {
+  it('Lý do kết luận do code viết: tai nghe 500k của Linh là Căng vì 12/2026 còn 0đ (tháng thật)', () => {
+    const H = new Date(2026, 11, 3);
     const kq = mo_phong_mua(HO_SO_LINH, 500_000, { cach: 'mua_ngay' });
     assert.equal(kq.verdict, 'consider');
-    assert.equal(ly_do_ket_luan(kq.balances, kq.thangMua), 'Không thiếu, nhưng cuối T1 (còn 0đ), T2 (còn 500.000đ) còn dưới 1.000.000đ để dự phòng.');
-    assert.match(ly_do_ket_luan(mo_phong_mua(HO_SO_LINH, 6_000_000, { cach: 'mua_ngay' }).balances, 1), /^Tiền không đủ ở T1 \(thiếu 5\.500\.000đ\)/);
+    assert.equal(
+      ly_do_ket_luan(kq.balances, kq.thangMua, kq.balances, H),
+      'Không thiếu, nhưng cuối 12/2026 (còn 0đ), 1/2027 (còn 500.000đ) còn dưới 1.000.000đ để dự phòng.',
+    );
+    const am = mo_phong_mua(HO_SO_LINH, 6_000_000, { cach: 'mua_ngay' }).balances;
+    assert.match(ly_do_ket_luan(am, 1, am, H), /^Tiền không đủ ở 12\/2026 \(thiếu 5\.500\.000đ\)/);
   });
 });

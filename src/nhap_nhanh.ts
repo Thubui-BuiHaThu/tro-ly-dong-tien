@@ -13,6 +13,14 @@ export const KHOANG_SINH_HOAT: { nhan: string; giua: number }[] = [
   { nhan: 'Trên 8 triệu', giua: 9_000_000 },
 ];
 
+/** Số tiền đang có (số dư đầu kỳ). */
+export const CHON_SO_DU = [1_000_000, 2_000_000, 5_000_000, 10_000_000, 20_000_000, 50_000_000];
+
+const vnd = (n: number) => `${n.toLocaleString('vi-VN').replace(/,/g, '.')}đ`;
+
+/** Câu cho biết số app tạm dùng khi chọn chi sinh hoạt theo khoảng. */
+export const cau_tam_tinh = (khoang: string, giua: number) => `Bạn chọn ${khoang.toLowerCase()}, app tạm tính ${vnd(giua)}/tháng.`;
+
 export const TEN_NO = ['Trả góp điện thoại', 'Thẻ tín dụng / trả sau', 'Vay tiêu dùng', 'Trả góp xe máy'];
 export const CHON_TRA_NO = [500_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000];
 export const CHON_SO_KY = [3, 6, 9, 12, 24];

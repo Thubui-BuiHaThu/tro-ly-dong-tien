@@ -2,7 +2,8 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type TinNhan, type TraLoiChat, chat, dong_y, xac_nhan_khoan } from '../api';
-import { formatKhoang, formatSoTien, formatVND } from '../format';
+import { formatCacSoDu, formatSoTien, formatVND } from '../format';
+import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo } from '../tinh_toan';
 import { type KhoanCho, NHAN_LOAI } from '../tro_ly';
 
@@ -81,7 +82,7 @@ export function TroChuyen({ hoSo, onDaLuu }: { hoSo: HoSo; onDaLuu: () => void }
           ) : (
             <View key={d.id}>
               <Text style={[styles.bubble, styles.ai]}>{d.text}</Text>
-              {d.kq?.simulation && <TheMoPhong sim={d.kq.simulation} />}
+              {d.kq?.simulation && <TheMoPhong sim={d.kq.simulation} soDuDau={hoSo.soDuDau} />}
               {d.kq && d.kq.pendingItems.length > 0 && <TheXacNhanKhoan items={d.kq.pendingItems} onDaLuu={onDaLuu} />}
               {d.kq?.proposedAction && <TheDeXuat hd={d.kq.proposedAction} />}
             </View>
@@ -107,21 +108,25 @@ export function TroChuyen({ hoSo, onDaLuu }: { hoSo: HoSo; onDaLuu: () => void }
   );
 }
 
-function TheMoPhong({ sim }: { sim: NonNullable<TraLoiChat['simulation']> }) {
+function TheMoPhong({ sim, soDuDau }: { sim: NonNullable<TraLoiChat['simulation']>; soDuDau: number }) {
+  const thuong = formatCacSoDu(sim.balances, soDuDau);
+  const xau = sim.balancesXau ? formatCacSoDu(sim.balancesXau, soDuDau) : null;
   const mau = sim.verdict === 'Vừa sức' ? '#1a7f4b' : sim.verdict === 'Căng' ? '#b7791f' : RED;
   return (
     <View style={styles.card}>
       <Text style={[styles.verdict, { backgroundColor: mau }]}>{sim.verdict}</Text>
       {sim.balances.map((b, i) => (
         <View key={i} style={styles.rowBetween}>
-          <Text style={styles.td}>T{i + 1}</Text>
-          <Text style={[styles.td, (b < 0 || (sim.balancesXau?.[i] ?? 0) < 0) && styles.neg]}>
-            {sim.balancesXau ? formatKhoang(b, sim.balancesXau[i]) : formatSoTien(b)} đ
-          </Text>
+          <Text style={styles.td}>{thang_that(i + 1)}</Text>
+          <View style={styles.flex1}>
+            <Text style={[styles.td, styles.phai, b < 0 && styles.neg]}>{thuong[i]}</Text>
+            {xau && <Text style={[styles.muted, styles.phai, (sim.balancesXau?.[i] ?? 0) < 0 && styles.neg]}>xấu: {xau[i]}</Text>}
+          </View>
           <Text style={[styles.muted, styles.moodCol]}>{sim.moods[i]}</Text>
         </View>
       ))}
-      {sim.balancesXau && <Text style={styles.muted}>Số dư cuối tháng: thường – xấu. {GHI_CHU_BIEN_AN_TOAN}</Text>}
+      {sim.balancesXau && <Text style={styles.muted}>Số dư cuối tháng (đồng). {GHI_CHU_BIEN_AN_TOAN}</Text>}
+      <Text style={styles.muted}>{GHI_CHU_DU_BAO_XA}</Text>
       <Text style={styles.muted}>{GHI_CHU_THAM_KHAO}</Text>
     </View>
   );
@@ -287,6 +292,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, marginTop: 8 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2, gap: 8 },
   moodCol: { width: 80, textAlign: 'right', marginTop: 0 },
+  phai: { textAlign: 'right' },
   btn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   btnChinh: { backgroundColor: '#2563eb' },
   btnChinhText: { color: '#fff', fontWeight: '600', fontSize: 16 },

@@ -1,3 +1,5 @@
+import { thieu_cong_don } from './tinh_toan';
+
 // Định dạng số. Không bao giờ hiện Infinity, NaN hay "-0": số không hữu hạn hiện "chưa đủ dữ liệu".
 export const CHUA_DU_DU_LIEU = 'chưa đủ dữ liệu';
 
@@ -29,3 +31,18 @@ export function formatKhoang(thuong: number, xau: number): string {
   const b = formatSoTien(xau);
   return a === b ? a : `${a} – ${b}`;
 }
+
+/**
+ * Số dư cuối tháng để hiển thị: không âm thì là số; âm thì "Thiếu X (cộng dồn Y)" (X: thiếu riêng tháng này,
+ * Y: tổng thiếu tới cuối tháng). Tháng này không thiếu thêm nhưng vẫn còn thiếu dồn thì "Cộng dồn thiếu Y".
+ */
+export function formatSoDu(soDu: number, truoc: number): string {
+  const t = thieu_cong_don(soDu, truoc);
+  if (!t) return formatSoTien(soDu);
+  if (t.thieuThang > 0) return `Thiếu ${formatSoTien(t.thieuThang)} (cộng dồn ${formatSoTien(t.congDon)})`;
+  return `Cộng dồn thiếu ${formatSoTien(t.congDon)}`;
+}
+
+/** formatSoDu cho cả dãy số dư (tháng đầu so với số dư đầu kỳ). */
+export const formatCacSoDu = (balances: number[], soDuDau: number) =>
+  balances.map((b, i) => formatSoDu(b, i === 0 ? soDuDau : balances[i - 1]));

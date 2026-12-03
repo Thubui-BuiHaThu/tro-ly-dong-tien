@@ -2,7 +2,8 @@
 import { GHI_CHU_CHI_PHI_VAY, NHAN_DAU_HIEU_OPS, NHAN_KIEU, hai_nhan, ten_mien } from './ops';
 import { type DauHieu, type LoaiDauHieu, type UuDai, NHAN_DAU_HIEU, cac_ky_tra, gop_dau_hieu, kiem_tra_uu_dai, phan_tich, soi_dau_hieu } from './soi_uu_dai';
 import { GHI_CHU_CHI_SO, thang_bao_dong } from './suc_khoe';
-import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_THAM_KHAO, type HoSo, type Khoan, type No, NHAN_KET_LUAN, NHAN_PHAN_THIEU, TAM_TRANG, lai_that, phan_thieu } from './tinh_toan';
+import { cac_thang_that, thang_that } from './thang';
+import { GHI_CHU_BIEN_AN_TOAN, GHI_CHU_DU_BAO_XA, SO_THANG_DU_BAO, thieu_cong_don, GHI_CHU_THAM_KHAO, type HoSo, type Khoan, type No, NHAN_KET_LUAN, NHAN_PHAN_THIEU, TAM_TRANG, lai_that, phan_thieu } from './tinh_toan';
 
 export class LoiDauVao extends Error {}
 
@@ -55,7 +56,7 @@ export type DaDoc = {
 const tron = (x: number) => Math.round(x);
 
 /** Kết quả trả cho bên gọi API. Không trả lại nội dung gốc hay ảnh. */
-export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
+export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null, homNay: Date = new Date()) {
   const u = doc.offer;
   const dauHieu: DauHieu[] = gop_dau_hieu(
     doc.redFlags.filter((f): f is DauHieu => ['upfront_fee', 'asks_password_otp', 'strange_link', 'other'].includes(f.kind)),
@@ -87,17 +88,27 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
     verdict = {
       code: pt.ketQua.verdict,
       label: NHAN_KET_LUAN[pt.ketQua.verdict],
+      /** Tháng thật của từng phần tử trong các mảng 12 tháng (phần tử đầu = tháng này). */
+      monthLabels: cac_thang_that(SO_THANG_DU_BAO, homNay),
       balancesEnd: pt.ketQua.balances.map(tron),
       balancesEndWorstCase: pt.ketQua.balancesXau.map(tron),
       negativeMonths: pt.ketQua.balances.flatMap((b, i) => (b < 0 ? [i + 1] : [])),
+      /** Số dư âm ghi bằng phần thiếu: thiếu riêng tháng đó và cộng dồn (số dương). */
+      shortfalls: pt.ketQua.balances.flatMap((b, i, ds) => {
+        const t = thieu_cong_don(b, i === 0 ? hoSo.soDuDau : ds[i - 1]);
+        return t ? [{ month: i + 1, label: thang_that(i + 1, homNay), thisMonth: tron(t.thieuThang), cumulative: tron(t.congDon) }] : [];
+      }),
       financialHealth: pt.tamTrang.map((t) => ({
         month: t.month,
+        label: thang_that(t.month, homNay),
         level: TAM_TRANG[t.muc].nhan,
         index: t.chiSo === null ? null : Math.round(t.chiSo * 100) / 100,
         shortfallPerMonth: t.thieuThang > 0 ? tron(t.thieuThang) : null,
       })),
       alertMonths: thang_bao_dong(hoSo, pt).map((b) => b.thang),
-      waitAndPayCash: pt.choMua ? { buyAtEndOfMonth: pt.choMua.thangMua, label: NHAN_KET_LUAN[pt.choMua.verdict] } : null,
+      waitAndPayCash: pt.choMua
+        ? { buyAtEndOfMonth: pt.choMua.thangMua, monthLabel: thang_that(pt.choMua.thangMua, homNay), label: NHAN_KET_LUAN[pt.choMua.verdict] }
+        : null,
     };
   }
 
@@ -135,6 +146,7 @@ export function ket_qua_quet(doc: DaDoc, hoSo: HoSo | null) {
       hoSo ? null : 'Gửi kèm "cashflow" để nhận kết luận Vừa sức / Căng / Vượt sức.',
       thieu.length ? `cashflow chưa có ${thieu.map((t) => NHAN_PHAN_THIEU[t]).join(' và ')} (bằng 0), nên chưa kết luận theo dòng tiền.` : null,
       verdict ? GHI_CHU_BIEN_AN_TOAN : null,
+      verdict ? `Dự báo ${SO_THANG_DU_BAO} tháng, tháng đầu là ${thang_that(1, homNay)}. ${GHI_CHU_DU_BAO_XA}` : null,
       doc.status === 'need_more_info' ? 'Thiếu số để tính lãi thật; hỏi lại người dùng phần trong "question".' : null,
       GHI_CHU_CHI_SO,
       GHI_CHU_THAM_KHAO,

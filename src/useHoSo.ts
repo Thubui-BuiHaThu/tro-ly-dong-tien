@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { co_phien, doc_ho_so } from './du_lieu';
+import { co_phien, doc_ho_so, luu_thay_doi } from './du_lieu';
+import { type ThayDoi, ap_dung } from './thay_doi';
 import type { HoSo } from './tinh_toan';
 import { HO_SO_TRONG } from './tro_ly';
 
@@ -37,11 +38,38 @@ export function useHoSo() {
     void tai().then(setKq);
   }, []);
 
+  // Bản mới nhất của kq để thayDoi đọc mà không phải tạo lại hàm.
+  const kqRef = useRef(kq);
+  useEffect(() => {
+    kqRef.current = kq;
+  }, [kq]);
+
+  /**
+   * Thêm / sửa / xóa khoản hoặc đổi số dư: áp dụng ngay vào hồ sơ đang hiện (dự báo và sức khỏe tài chính tính lại liền),
+   * lưu lên Supabase, rồi đọc lại để lấy id mới. Lưu lỗi thì trả lại hồ sơ cũ và ném lỗi để màn hình báo.
+   */
+  const thayDoi = useCallback(async (td: ThayDoi) => {
+    const cu = kqRef.current;
+    if (!cu.hoSo) throw new Error('Chưa tải xong dữ liệu.');
+    const moi = ap_dung(cu.hoSo, td);
+    kqRef.current = { ...cu, hoSo: moi };
+    setKq(kqRef.current);
+    try {
+      await luu_thay_doi(td);
+    } catch (e) {
+      kqRef.current = cu;
+      setKq(cu);
+      throw e;
+    }
+    void tai().then(setKq);
+  }, []);
+
   return {
     trangThai: kq.trangThai,
     hoSo: kq.hoSo ?? HO_SO_TRONG,
     soKhoan: kq.soKhoan ?? 0,
     loi: kq.loi ?? null,
     taiLai,
+    thayDoi,
   };
 }

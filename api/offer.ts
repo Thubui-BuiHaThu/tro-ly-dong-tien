@@ -15,9 +15,10 @@ Bạn nhận một JSON "facts" do code tính sẵn. Hãy giải thích bằng t
 - CHỈ dùng các con số có trong facts, không tự tính hay bịa thêm số nào. Viết số tiền kiểu "1.080.000 đồng" hoặc "6 triệu".
 - Kết luận phải giữ đúng như facts.verdictLabel (Vừa sức / Căng / Vượt sức). Nếu verdictLabel là null (người dùng chưa nhập thu nhập hoặc chi sinh hoạt)
   thì KHÔNG kết luận theo dòng tiền: chỉ giải thích lãi thật, phí và dấu hiệu lừa đảo, rồi mời nhập thu nhập và chi sinh hoạt.
-- Không viết số tiền âm; không nhắc tháng ngoài T1–T6.
+- Không viết số tiền âm (số dư âm đã ghi sẵn dạng "Thiếu X (cộng dồn Y)" trong facts.months12[].balanceEnd). Tháng ghi bằng tháng thật như trong facts ("12/2026"), không viết "T1"; chỉ trong 12 tháng dự báo.
+- Dự báo càng xa càng kém chính xác: nói tháng xa thì nói nhẹ nhàng, không khẳng định chắc.
 - Có hai nhãn riêng, đừng trộn: "Nguy cơ lừa đảo" (facts.scamRiskLabel, theo dấu hiệu) và "Chi phí vay" (facts.borrowingCostLabel, theo lãi năm thật, ngưỡng do đội đặt). Lãi cao không có nghĩa là lừa đảo.
-- Gọi các mức Thoải mái / Ổn / Căng / Báo động (facts.months6[].mood) là "sức khỏe tài chính", không gọi là tâm trạng.
+- Gọi các mức Thoải mái / Ổn / Căng / Báo động (facts.months12[].mood) là "sức khỏe tài chính", không gọi là tâm trạng.
 - "explanation": 2–3 câu: lãi thật so với lời hứa, tháng nào hụt tiền (đúng facts.negativeMonths) hoặc căng (facts.tightOrAlertMonths), vì sao ra kết luận đó.
 - Viết chữ thường, không dùng markdown.
 - "alternatives": 1–3 gợi ý cách khác, mỗi gợi ý 1 câu; ưu tiên facts.waitAndPayCash nếu có.

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { viec_nen_lam } from '../api';
+import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import { GHI_CHU_CHI_SO, ly_do, thang_te_nhat, viec_nen_lam_du_phong } from '../suc_khoe';
 import { type HoSo, type MucTamTrang, TAM_TRANG } from '../tinh_toan';
 
@@ -12,7 +13,7 @@ const MAU: Record<MucTamTrang, { nen: string; vien: string; chu: string }> = {
   alert: { nen: '#fdecea', vien: '#f5b7b1', chu: '#922b21' },
 };
 
-/** Thẻ đầu Tổng quan: tháng tệ nhất trong 6 tháng, lý do (code), một việc nên làm (AI viết từ số của code). */
+/** Thẻ đầu Tổng quan: tháng tệ nhất trong 12 tháng, lý do (code), một việc nên làm (AI viết từ số của code). */
 export function TheSucKhoe({ hoSo }: { hoSo: HoSo }) {
   const te = useMemo(() => thang_te_nhat(hoSo), [hoSo]);
   const [viec, setViec] = useState<{ khoa: HoSo; action: string; nguon: 'ai' | 'code' } | null>(null);
@@ -34,9 +35,9 @@ export function TheSucKhoe({ hoSo }: { hoSo: HoSo }) {
 
   return (
     <View style={[styles.card, { backgroundColor: mau.nen, borderColor: mau.vien }]}>
-      <Text style={styles.nhan}>Sức khỏe tài chính 6 tháng tới</Text>
+      <Text style={styles.nhan}>Sức khỏe tài chính 12 tháng tới</Text>
       <Text style={[styles.tieuDe, { color: mau.chu }]}>
-        Tháng tệ nhất: T{te.thang} · {muc.emoji} {muc.nhan}
+        Tháng tệ nhất: {thang_that(te.thang)} · {muc.emoji} {muc.nhan}
       </Text>
       <Text style={styles.dong}>
         <Text style={styles.dam}>Lý do: </Text>
@@ -46,7 +47,9 @@ export function TheSucKhoe({ hoSo }: { hoSo: HoSo }) {
         <Text style={styles.dam}>Việc nên làm{hienViec?.nguon === 'ai' ? ' (AI gợi ý)' : ''}: </Text>
         {hienViec ? <Text style={styles.dong}>{hienViec.action}</Text> : <ActivityIndicator style={styles.trai} />}
       </View>
-      <Text style={styles.ghiChu}>{GHI_CHU_CHI_SO}</Text>
+      <Text style={styles.ghiChu}>
+        {GHI_CHU_CHI_SO} {GHI_CHU_DU_BAO_XA}
+      </Text>
     </View>
   );
 }

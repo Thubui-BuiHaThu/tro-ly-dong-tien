@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { type KhoiDau as DuLieuKhoiDau, luu_khoi_dau } from '../du_lieu';
 import { formatVND } from '../format';
-import { CHON_SO_KY, CHON_THU_NHAP, CHON_TRA_NO, KHOANG_SINH_HOAT, TEN_NO, doc_so_tien } from '../nhap_nhanh';
+import { CHON_SO_DU, CHON_SO_KY, CHON_THU_NHAP, CHON_TRA_NO, KHOANG_SINH_HOAT, TEN_NO, cau_tam_tinh, doc_so_tien } from '../nhap_nhanh';
 import type { PhanThieu } from '../tinh_toan';
 
-type Buoc = 'thu_nhap' | 'sinh_hoat' | 'no';
+type Buoc = 'so_du' | 'thu_nhap' | 'sinh_hoat' | 'no';
 
 const trieu = (n: number) => {
   const t = n / 1_000_000;
@@ -14,13 +14,14 @@ const trieu = (n: number) => {
 };
 
 /**
- * Luồng khởi đầu 3 bước, có nút chọn nhanh: thu nhập tháng, chi sinh hoạt theo khoảng, các khoản nợ (có thể bỏ qua).
- * chiHoi: chỉ hỏi các bước còn thiếu (mở từ thẻ "Cần thêm thông tin"); không truyền thì hỏi đủ 3 bước.
+ * Luồng khởi đầu 4 bước, có nút chọn nhanh: số tiền đang có, thu nhập tháng, chi sinh hoạt theo khoảng, các khoản nợ (bỏ qua được).
+ * chiHoi: chỉ hỏi các bước còn thiếu (mở từ thẻ "Cần thêm thông tin"); không truyền thì hỏi đủ 4 bước.
  */
 export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onXong: () => void; onBoQua: () => void }) {
-  const cacBuoc: Buoc[] = chiHoi ? chiHoi : ['thu_nhap', 'sinh_hoat', 'no'];
+  const cacBuoc: Buoc[] = chiHoi ? chiHoi : ['so_du', 'thu_nhap', 'sinh_hoat', 'no'];
   const [i, setI] = useState(0);
-  const [kq, setKq] = useState<DuLieuKhoiDau>({ thuNhap: null, sinhHoat: null, no: [] });
+  // Chỉ hỏi phần còn thiếu thì không đụng tới số dư đã có (soDu: undefined = giữ nguyên).
+  const [kq, setKq] = useState<DuLieuKhoiDau>({ soDu: chiHoi ? undefined : null, thuNhap: null, sinhHoat: null, no: [] });
   const [dang, setDang] = useState(false);
   const [loi, setLoi] = useState<string | null>(null);
   const buoc = cacBuoc[i];
@@ -47,6 +48,15 @@ export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onX
       <Text style={styles.buoc}>
         Bước {i + 1}/{cacBuoc.length}
       </Text>
+      {buoc === 'so_du' && (
+        <BuocSoTien
+          tieuDe="Hiện bạn đang có bao nhiêu tiền?"
+          giaiThich="Tiền mặt và tiền trong tài khoản, dùng làm số dư đầu kỳ của dự báo. App không giữ tiền thật."
+          chon={CHON_SO_DU.map((v) => ({ nhan: trieu(v), giaTri: v }))}
+          onChon={(v) => tiep({ ...kq, soDu: v })}
+          nutKhong={{ nhan: 'Không có / chưa muốn nhập', ghiChu: 'App sẽ tính từ số dư 0đ; bạn sửa lại được ở Tổng quan.', onBam: () => tiep({ ...kq, soDu: null }) }}
+        />
+      )}
       {buoc === 'thu_nhap' && (
         <BuocSoTien
           tieuDe="Thu nhập mỗi tháng của bạn khoảng bao nhiêu?"
@@ -55,14 +65,7 @@ export function KhoiDau({ chiHoi, onXong, onBoQua }: { chiHoi?: PhanThieu[]; onX
           onChon={(v) => tiep({ ...kq, thuNhap: v })}
         />
       )}
-      {buoc === 'sinh_hoat' && (
-        <BuocSoTien
-          tieuDe="Mỗi tháng bạn tiêu cho sinh hoạt khoảng bao nhiêu?"
-          giaiThich="Ăn uống, đi lại, mua sắm hằng ngày. Không gồm tiền nhà và trả nợ. App lưu số giữa khoảng; bạn sửa lại được ở Trò chuyện."
-          chon={KHOANG_SINH_HOAT.map((k) => ({ nhan: k.nhan, giaTri: k.giua }))}
-          onChon={(v) => tiep({ ...kq, sinhHoat: v })}
-        />
-      )}
+      {buoc === 'sinh_hoat' && <BuocSinhHoat onXong={(v, khoang) => tiep({ ...kq, sinhHoat: v, khoangSinhHoat: khoang })} />}
       {buoc === 'no' && <BuocNo dang={dang} onXong={(no) => tiep({ ...kq, no })} />}
 
       {loi && <Text style={styles.loi}>{loi}</Text>}
@@ -96,13 +99,17 @@ function BuocSoTien({
   giaiThich,
   chon,
   onChon,
+  nutKhong,
+  goSan = '',
 }: {
   tieuDe: string;
   giaiThich: string;
   chon: { nhan: string; giaTri: number }[];
   onChon: (v: number) => void;
+  nutKhong?: { nhan: string; ghiChu: string; onBam: () => void };
+  goSan?: string;
 }) {
-  const [go, setGo] = useState('');
+  const [go, setGo] = useState(goSan);
   const so = doc_so_tien(go);
   return (
     <View style={styles.card}>
@@ -123,7 +130,56 @@ function BuocSoTien({
         </Pressable>
       </View>
       {go.trim() !== '' && !so && <Text style={styles.loi}>Chưa đọc được số này. Thử dạng 8tr5, 800k hoặc 8500000.</Text>}
+      {nutKhong && (
+        <>
+          <Pressable style={[styles.nutPhu, styles.mt12]} onPress={nutKhong.onBam}>
+            <Text style={styles.nutPhuText}>{nutKhong.nhan}</Text>
+          </Pressable>
+          <Text style={styles.muted}>{nutKhong.ghiChu}</Text>
+        </>
+      )}
     </View>
+  );
+}
+
+/** Chi sinh hoạt: chọn theo khoảng thì hiện rõ số app tạm tính, kèm nút "Đúng" và "Sửa số". */
+function BuocSinhHoat({ onXong }: { onXong: (v: number, khoang: string | null) => void }) {
+  const [khoang, setKhoang] = useState<{ nhan: string; giua: number } | null>(null);
+  const [dangSua, setDangSua] = useState(false);
+
+  if (khoang && !dangSua) {
+    return (
+      <View style={styles.card}>
+        <Text style={styles.tieuDe}>Chi sinh hoạt mỗi tháng</Text>
+        <Text style={styles.tamTinh}>{cau_tam_tinh(khoang.nhan, khoang.giua)}</Text>
+        <Text style={styles.muted}>Đây là số giữa khoảng bạn chọn. Biết số cụ thể hơn thì bấm Sửa số.</Text>
+        <View style={styles.hang}>
+          <Pressable style={styles.nutChinh} onPress={() => onXong(khoang.giua, khoang.nhan)}>
+            <Text style={styles.nutChinhText}>Đúng, tiếp tục</Text>
+          </Pressable>
+          <Pressable style={styles.nutPhu} onPress={() => setDangSua(true)}>
+            <Text style={styles.nutPhuText}>Sửa số</Text>
+          </Pressable>
+          <Pressable style={styles.nutPhu} onPress={() => setKhoang(null)}>
+            <Text style={styles.nutPhuText}>Chọn khoảng khác</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <BuocSoTien
+      tieuDe={dangSua ? 'Sửa chi sinh hoạt mỗi tháng' : 'Mỗi tháng bạn tiêu cho sinh hoạt khoảng bao nhiêu?'}
+      giaiThich="Ăn uống, đi lại, mua sắm hằng ngày. Không gồm tiền nhà và trả nợ."
+      chon={dangSua ? [] : KHOANG_SINH_HOAT.map((k) => ({ nhan: k.nhan, giaTri: k.giua }))}
+      goSan={dangSua && khoang ? String(khoang.giua) : ''}
+      onChon={(v) => {
+        const k = KHOANG_SINH_HOAT.find((x) => x.giua === v);
+        // Bấm nút khoảng thì sang màn xác nhận số tạm tính; gõ số thì dùng luôn số đó.
+        if (!dangSua && k) setKhoang(k);
+        else onXong(v, null);
+      }}
+    />
   );
 }
 
@@ -197,6 +253,7 @@ const styles = StyleSheet.create({
   nutPhu: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', backgroundColor: '#fff' },
   nutPhuText: { color: '#374151', fontWeight: '600' },
   link: { color: '#2563eb', marginTop: 16, textAlign: 'center' },
+  tamTinh: { fontSize: 16, fontWeight: '700', color: '#1e3a8a', marginTop: 10, lineHeight: 22 },
   daThem: { color: '#15803d', marginTop: 6, fontWeight: '600' },
   loi: { color: '#c0392b', marginTop: 8 },
   tat: { opacity: 0.5 },

@@ -20,8 +20,10 @@ describe('Danh sách công cụ theo plan-moi', () => {
 
 describe('Công cụ tính toán trả số của code', () => {
   it('du_bao: số dư khớp bảng Linh', () => {
-    const r = chay('du_bao', {}).result as { months: { balanceEnd: number }[] };
-    assert.deepEqual(r.months.map((m) => m.balanceEnd), [500_000, 1_000_000, 1_500_000, 3_000_000, 6_000_000, 9_000_000]);
+    const r = chay('du_bao', {}).result as { months: { month: string; balanceEnd: string }[] };
+    assert.equal(r.months.length, 12);
+    assert.deepEqual(r.months.slice(0, 6).map((m) => m.balanceEnd), ['500.000', '1.000.000', '1.500.000', '3.000.000', '6.000.000', '9.000.000']);
+    assert.deepEqual([r.months[0].month, r.months[1].month, r.months[11].month], ['12/2026', '1/2027', '11/2027']);
   });
 
   it('tam_trang: T1 Ổn 1,14, T4 Thoải mái 1,43', () => {
@@ -30,16 +32,18 @@ describe('Công cụ tính toán trả số của code', () => {
     assert.deepEqual([r.months[3].mood, r.months[3].index], ['Thoải mái', 1.43]);
   });
 
-  it('mo_phong_mua: laptop 6tr góp 3 tháng 3% trên gốc → Vượt sức, gợi ý chờ T6', () => {
+  it('mo_phong_mua: laptop 6tr góp 3 tháng 3% trên gốc → Vượt sức, gợi ý chờ tới cuối 6/2027', () => {
     const kq = chay('mo_phong_mua', { gia: 6_000_000, cach: 'tra_gop', cach_tinh_lai: 'goc_ban_dau', so_ky: 3, lai_thang_phan_tram: 3 });
     const r = kq.result as {
-      verdict: string; paymentEachMonth: number; balancesEnd: number[]; negativeMonths: number[]; waitAndPayCash: { buyAtEndOfMonth: number };
+      verdict: string; paymentEachMonth: number; balancesEnd: number[]; negativeMonths: string[];
+      waitAndPayCash: { buyAtEndOfMonth: number; buyAtEndOfMonthLabel: string };
     };
-    assert.deepEqual(r.negativeMonths, [1, 2, 3, 4, 5]);
+    assert.deepEqual(r.negativeMonths, ['12/2026', '1/2027', '2/2027', '3/2027', '4/2027']);
     assert.equal(r.verdict, 'Vượt sức');
     assert.equal(r.paymentEachMonth, 2_180_000);
     assert.equal(r.balancesEnd[0], -1_680_000);
-    assert.equal(r.waitAndPayCash.buyAtEndOfMonth, 6);
+    assert.equal(r.waitAndPayCash.buyAtEndOfMonth, 7);
+    assert.equal(r.waitAndPayCash.buyAtEndOfMonthLabel, '6/2027');
     assert.equal(kq.simulation?.verdict, 'Vượt sức');
   });
 
@@ -104,15 +108,15 @@ describe('luu_khoan chỉ đề xuất, không lưu', () => {
 
   it('Khoản đã lưu được tính vào dự báo', () => {
     const hoSo = ho_so_tu_db(HO_SO_LINH, [], [{ name: 'Xe máy', monthly_payment: 1_000_000, months_left: 2, due_day: null }]);
-    const r = chay_cong_cu('du_bao', {}, hoSo, HOM_NAY).result as { months: { balanceEnd: number }[] };
-    assert.equal(r.months[0].balanceEnd, -500_000);
+    const r = chay_cong_cu('du_bao', {}, hoSo, HOM_NAY).result as { months: { balanceEnd: string }[] };
+    assert.equal(r.months[0].balanceEnd, 'Thiếu 500.000 (cộng dồn 500.000)');
   });
 });
 
 describe('Đề xuất cần Đồng ý', () => {
-  it('tao_ke_hoach: laptop 6tr mua cuối T6', () => {
+  it('tao_ke_hoach: laptop 6tr mua cuối tháng 7 của dự báo (6/2027)', () => {
     const kq = chay('tao_ke_hoach', { ten: 'Laptop', gia: 6_000_000 });
-    assert.equal(kq.proposedAction?.plan?.buy_month, 6);
+    assert.equal(kq.proposedAction?.plan?.buy_month, 7);
     assert.equal(kq.proposedAction?.plan?.target_amount, 6_000_000);
   });
 

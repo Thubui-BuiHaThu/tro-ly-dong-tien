@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { type KetQuaDoc, doc_uu_dai, dong_y, ghi_bao_dong, giai_thich } from '../api';
-import { formatKhoang, formatSo, formatSoTien, formatVND } from '../format';
+import { formatCacSoDu, formatSo, formatSoDu, formatSoTien, formatVND } from '../format';
+import { GHI_CHU_DU_BAO_XA, thang_that } from '../thang';
 import {
   type CachTinhLai,
   type DauHieu,
@@ -336,7 +337,7 @@ function KetQua({
       {baoDong.length > 0 && (
         <View style={[styles.card, styles.baoDong]}>
           <Text style={styles.baoDongTitle}>
-            ⛈️ Sức khỏe tài chính xuống mức Báo động ở {baoDong.map((b) => `T${b.thang}`).join(', ')} nếu mua theo ưu đãi này
+            ⛈️ Sức khỏe tài chính xuống mức Báo động ở {baoDong.map((b) => thang_that(b.thang)).join(', ')} nếu mua theo ưu đãi này
           </Text>
           {baoDong.map((b) => (
             <Text key={b.thang} style={styles.baoDongText}>
@@ -374,7 +375,7 @@ function KetQua({
 
         {duDuLieu ? (
           <>
-            <Text style={[styles.sectionTitle, styles.mt12]}>Dòng tiền 6 tháng nếu mua theo ưu đãi này</Text>
+            <Text style={[styles.sectionTitle, styles.mt12]}>Dòng tiền 12 tháng nếu mua theo ưu đãi này</Text>
             <View style={[styles.tr, styles.thead]}>
               <Text style={[styles.th, styles.colThang]}>Tháng</Text>
               <Text style={[styles.th, styles.colTien]}>Còn lại cuối tháng, thường – xấu (đ)</Text>
@@ -386,8 +387,15 @@ function KetQua({
               const xau = pt.ketQua.balancesXau[i];
               return (
                 <View key={i} style={[styles.tr, styles.rowLine]}>
-                  <Text style={[styles.td, styles.colThang, styles.bold]}>T{i + 1}</Text>
-                  <Text style={[styles.td, styles.colTien, styles.num, (b < 0 || xau < 0) && styles.neg]}>{formatKhoang(b, xau)}</Text>
+                  <Text style={[styles.td, styles.colThang, styles.bold]}>{thang_that(i + 1)}</Text>
+                  <View style={styles.colTien}>
+                    <Text style={[styles.td, styles.num, b < 0 && styles.neg]}>
+                      {formatSoDu(b, i === 0 ? hoSo.soDuDau : pt.ketQua.balances[i - 1])}
+                    </Text>
+                    <Text style={[styles.muted, styles.num, xau < 0 && styles.neg]}>
+                      xấu: {formatSoDu(xau, i === 0 ? hoSo.soDuDau : pt.ketQua.balancesXau[i - 1])}
+                    </Text>
+                  </View>
                   <Text style={[styles.td, styles.colMood]}>
                     {muc.emoji} {muc.nhan}{' '}
                     <Text style={styles.muted}>({tt.thieuThang > 0 ? `thiếu ${formatSoTien(tt.thieuThang)} đ/tháng` : formatSo(tt.chiSo)})</Text>
@@ -395,7 +403,8 @@ function KetQua({
                 </View>
               );
             })}
-            <Text style={styles.muted}>{GHI_CHU_BIEN_AN_TOAN} Vừa sức chỉ khi trường hợp xấu không tháng nào âm.</Text>
+            <Text style={styles.muted}>{GHI_CHU_BIEN_AN_TOAN} Vừa sức chỉ khi trường hợp xấu không tháng nào âm. {GHI_CHU_DU_BAO_XA}
+            </Text>
           </>
         ) : (
           <View style={[styles.goiYTrong, styles.moiNhap]}>
@@ -410,7 +419,7 @@ function KetQua({
         <Text style={styles.muted}>{GHI_CHU_THAM_KHAO}</Text>
       </View>
 
-      <GiaiThich uuDai={uuDai} pt={pt} dauHieu={dauHieu} duDuLieu={duDuLieu} />
+      <GiaiThich uuDai={uuDai} pt={pt} dauHieu={dauHieu} duDuLieu={duDuLieu} soDuDau={hoSo.soDuDau} />
       {duDuLieu && <TheDongY hoSo={hoSo} uuDai={uuDai} pt={pt} />}
       <TheChiaSe nguon={nguon} dauHieu={dauHieu} laiNam={pt.laiNam} onMoOps={onMoOps} />
     </>
@@ -457,7 +466,7 @@ function HaiNhan({ dauHieu, laiNam }: { dauHieu: DauHieu[]; laiNam: number }) {
   );
 }
 
-function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean) {
+function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean, soDuDau: number) {
   // Chưa có thu nhập / chi sinh hoạt: không gửi kết luận và dòng tiền (AI chỉ giải thích lãi, phí, dấu hiệu).
   if (!duDuLieu) {
     const nhan = hai_nhan(dauHieu.map((d) => d.kind), pt.laiNam);
@@ -493,19 +502,21 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean
     extraCost: Math.round(pt.tonThem),
     realYearlyRatePercent: Math.round(pt.laiNam * 100),
     verdictLabel: NHAN_KET_LUAN[pt.ketQua.verdict],
-    ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc)),
+    ...cac_thang_xau(pt.ketQua.balances, pt.tamTrang.map((t) => t.muc), soDuDau),
     worstCaseNote: GHI_CHU_BIEN_AN_TOAN,
-    months6: pt.ketQua.balances.map((b, i) => ({
-      month: i + 1,
-      balanceEnd: Math.round(b),
-      balanceEndWorstCase: Math.round(pt.ketQua.balancesXau[i]),
+    forecastNote: GHI_CHU_DU_BAO_XA,
+    // Số dư đã định dạng: âm thì "Thiếu X (cộng dồn Y)", để AI không chép số âm.
+    months12: pt.ketQua.balances.map((b, i) => ({
+      month: thang_that(i + 1),
+      balanceEnd: formatCacSoDu(pt.ketQua.balances, soDuDau)[i],
+      balanceEndWorstCase: formatCacSoDu(pt.ketQua.balancesXau, soDuDau)[i],
       mood: TAM_TRANG[pt.tamTrang[i].muc].nhan,
     })),
     waitAndPayCash: pt.choMua
       ? {
-          buyAtEndOfMonth: pt.choMua.thangMua,
+          buyAtEndOfMonth: thang_that(pt.choMua.thangMua),
           verdictLabel: NHAN_KET_LUAN[pt.choMua.verdict],
-          balancesAfter: pt.choMua.balances.map(Math.round),
+          balancesAfter: formatCacSoDu(pt.choMua.balances, soDuDau),
         }
       : null,
     redFlags: dauHieu.map((d) => `${NHAN_DAU_HIEU[d.kind]}: ${d.detail}`),
@@ -514,11 +525,11 @@ function facts(uuDai: UuDai, pt: PhanTich, dauHieu: DauHieu[], duDuLieu: boolean
   };
 }
 
-function GiaiThich({ uuDai, pt, dauHieu, duDuLieu }: { uuDai: UuDai; pt: PhanTich; dauHieu: DauHieu[]; duDuLieu: boolean }) {
+function GiaiThich({ uuDai, pt, dauHieu, duDuLieu, soDuDau }: { uuDai: UuDai; pt: PhanTich; dauHieu: DauHieu[]; duDuLieu: boolean; soDuDau: number }) {
   const [kq, setKq] = useState<{ explanation: string; alternatives: string[] } | null>(null);
   const [loi, setLoi] = useState<string | null>(null);
   const [dang, setDang] = useState(false);
-  const khoa = JSON.stringify(facts(uuDai, pt, dauHieu, duDuLieu));
+  const khoa = JSON.stringify(facts(uuDai, pt, dauHieu, duDuLieu, soDuDau));
   const [daGoi, setDaGoi] = useState<string | null>(null);
 
   const goi = async () => {
@@ -615,7 +626,7 @@ function TheDongY({ hoSo, uuDai, pt }: { hoSo: HoSo; uuDai: UuDai; pt: PhanTich 
           </Text>
           <Text style={styles.muted}>
             Để dành:{' '}
-            {hd.plan.monthly_saving.map((s, i) => `T${i + 1} ${formatSoTien(s)}`).join(' · ')}
+            {hd.plan.monthly_saving.map((s, i) => `${thang_that(i + 1)}: ${formatSoTien(s)}`).join(' · ')}
           </Text>
         </>
       )}
